@@ -80,6 +80,16 @@ export class AuthService {
     return { success: true };
   }
 
+  async logoutWithRefreshToken(rawToken: string) {
+    if (rawToken) {
+      await this.prisma.refreshSession.updateMany({
+        where: { tokenHash: hashToken(rawToken), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return { success: true };
+  }
+
   async logoutAll(userId: string) {
     await this.prisma.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
     return { success: true };

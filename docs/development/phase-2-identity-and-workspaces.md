@@ -6,15 +6,9 @@ This phase extends the initial authentication scaffold with persistent sessions,
 
 The migration is in `packages/database/prisma/migrations/20261206190000_auth_sessions_and_workspace_invitations`.
 
-Before deploying the API, verify that the existing Neon database already contains the Phase 1 tables (`User`, `Workspace`, `Membership`, `Workflow`, `WorkflowVersion`, and `Execution`). Then run:
+The migration history now starts with an idempotent baseline that creates the Phase 1 tables when missing and leaves matching existing tables in place, followed by the Phase 2 auth migration. The API production start command runs `prisma migrate deploy` before starting NestJS. CI also applies both migrations against a disposable PostgreSQL 16 service before building.
 
-```bash
-pnpm install --no-frozen-lockfile
-pnpm --filter @flowforge/database generate
-pnpm --filter @flowforge/database migrate:deploy
-```
-
-Do not run `prisma migrate reset` against the production database. If the original tables were created with `prisma db push` and there is no migration baseline, first baseline the existing schema in a controlled maintenance step; do not blindly apply the additive migration to an empty database.
+Do not run `prisma migrate reset` against the production database. The baseline uses `CREATE TABLE IF NOT EXISTS`; it does not reconcile an existing table whose columns differ from the Prisma schema. Review any pre-existing custom schema before rollout.
 
 ## Required API environment
 
