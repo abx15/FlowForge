@@ -6,7 +6,7 @@ databases:
   - name: flowforge-postgres
     databaseName: flowforge
     user: flowforge
-    plan: basic-256mb
+    plan: basic_256mb
     postgresMajorVersion: "16"
     ipAllowList: []
 
@@ -16,6 +16,7 @@ services:
     plan: starter
     region: singapore
     maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
 
   - type: web
     name: flowforge-api
