@@ -14,9 +14,15 @@ export class AccessTokenGuard implements CanActivate {
     try {
       const payload = await this.jwt.verifyAsync<AuthenticatedRequest['user']>(token);
       if (!payload.sub || !payload.sid) throw new UnauthorizedException('Session is invalid. Please sign in again.');
-      const session = await this.prisma.refreshSession.findUnique({ where: { id: payload.sid }, select: { userId: true, revokedAt: true, expiresAt: true } });
+      const session = await this.prisma.refreshSession.findUnique({
+        where: { id: payload.sid },
+        select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { emailVerifiedAt: true } } },
+      });
       if (!session || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) {
         throw new UnauthorizedException('Session has expired or been revoked.');
+      }
+      if (process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && !session.user.emailVerifiedAt) {
+        throw new UnauthorizedException('Please verify your email before using FlowForge.');
       }
       request.user = payload;
       return true;
