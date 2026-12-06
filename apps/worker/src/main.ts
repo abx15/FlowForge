@@ -1,6 +1,6 @@
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
-import { PrismaClient } from '@flowforge/database';
+import { Prisma, PrismaClient } from '@flowforge/database';
 
 type GraphNode = { id: string; type?: string; data?: Record<string, unknown> };
 type GraphEdge = { source: string; target: string };
@@ -61,7 +61,7 @@ async function execute(job: Job<{ executionId: string }>) {
       throw new Error(`Unsupported node type: ${nodeType}`);
     }
     const output = { state, logs, processedNodes: ordered.length };
-    await prisma.execution.update({ where: { id: execution.id }, data: { status: 'SUCCEEDED', output, finishedAt: new Date() } });
+    await prisma.execution.update({ where: { id: execution.id }, data: { status: 'SUCCEEDED', output: output as Prisma.InputJsonValue, finishedAt: new Date() } });
     return output;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Workflow execution failed.';
