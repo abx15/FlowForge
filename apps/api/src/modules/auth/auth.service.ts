@@ -29,7 +29,7 @@ export class AuthService {
     return this.session(user);
   }
 
-  private async session(user: { id: string; email: string; name: string | null; memberships: Array<{ workspace: { id: string; name: string; slug: string }; role: string }> }) {
+  async me(userId: string) {\n    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true } });\n    if (!user) throw new UnauthorizedException('Account not found.');\n    return user;\n  }\n\n  private async session(user: { id: string; email: string; name: string | null; memberships: Array<{ workspace: { id: string; name: string; slug: string }; role: string }> }) {
     const payload = { sub: user.id, email: user.email };
     return { accessToken: await this.jwt.signAsync(payload), tokenType: 'Bearer', expiresIn: 900, user: { id: user.id, email: user.email, name: user.name }, workspaces: user.memberships.map((m) => ({ ...m.workspace, role: m.role })) };
   }
