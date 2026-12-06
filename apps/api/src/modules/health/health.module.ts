@@ -1,12 +1,20 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
+import { PrismaModule, PrismaService } from '../database/prisma.module';
 
-@Controller('')
+@Controller()
 class HealthController {
+  constructor(private readonly prisma: PrismaService) {}
+
   @Get('/health')
-  health() {
-    return { status: 'ok', service: 'flowforge-api', timestamp: new Date().toISOString() };
+  async health() {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return { status: 'ok', service: 'flowforge-api', dependencies: { postgres: 'ok' }, timestamp: new Date().toISOString() };
+    } catch {
+      throw new ServiceUnavailableException({ status: 'degraded', service: 'flowforge-api', dependencies: { postgres: 'unavailable' } });
+    }
   }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({ imports: [PrismaModule], controllers: [HealthController] })
 export class HealthModule {}
