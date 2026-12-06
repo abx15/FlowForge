@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import ReactFlow, { addEdge, Background, Controls, MiniMap, useEdgesState, useNodesState, type Connection, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -19,7 +19,7 @@ export default function WorkflowEditorPage() {
   const [message,setMessage]=useState('');
   const [newLabel,setNewLabel]=useState('Send a message');
   const [error,setError]=useState('');
-  useEffect(()=>{let alive=true;(async()=>{try{const ws=await fetch('/api/proxy/workspaces');if(ws.status===401){router.push('/login');return;}const list=await ws.json();if(!list.length)throw new Error('No workspace found.');const wid=list[0].id;if(!alive)return;setWorkspaceId(wid);const response=await fetch('/api/proxy/workflows/'+params.id,{headers:{'x-workspace-id':wid}});if(!response.ok)throw new Error('Workflow could not be loaded.');const data:SavedWorkflow=await response.json();if(!alive)return;setWorkflow(data);const graph=data.versions?.[0]?.graph;if(graph?.nodes?.length)setNodes(graph.nodes);if(graph?.edges)setEdges(graph.edges);}catch(e){if(alive)setError(e instanceof Error?e.message:'Unable to load workflow.')}})();return()=>{alive=false}},[params.id,router,setEdges,setNodes]);
+  useEffect(()=>{let alive=true;(async()=>{try{const ws=await fetch('/api/proxy/workspaces');if(ws.status===401){router.push('/login');return;}const list=await ws.json();const firstWorkspace=list[0];if(!firstWorkspace)throw new Error('No workspace found.');const wid=firstWorkspace.id;if(!alive)return;setWorkspaceId(wid);const response=await fetch('/api/proxy/workflows/'+params.id,{headers:{'x-workspace-id':wid}});if(!response.ok)throw new Error('Workflow could not be loaded.');const data:SavedWorkflow=await response.json();if(!alive)return;setWorkflow(data);const graph=data.versions?.[0]?.graph;if(graph?.nodes?.length)setNodes(graph.nodes);if(graph?.edges)setEdges(graph.edges);}catch(e){if(alive)setError(e instanceof Error?e.message:'Unable to load workflow.')}})();return()=>{alive=false}},[params.id,router,setEdges,setNodes]);
   const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true},current)),[setEdges]);
   const addAction=()=>{const id='action-'+crypto.randomUUID();setNodes(current=>[...current,{id,position:{x:320,y:180+current.length*30},data:{label:newLabel},type:'default'}]);};
   async function save(){if(!workflow||!workspaceId)return;setSaving(true);setMessage('');setError('');try{const response=await fetch('/api/proxy/workflows/'+workflow.id,{method:'PATCH',headers:{'content-type':'application/json','x-workspace-id':workspaceId},body:JSON.stringify({graph:{nodes,edges,viewport:{x:0,y:0,zoom:1}}})});const data=await response.json();if(!response.ok)throw new Error(data.message??'Save failed.');setMessage('Saved successfully');}catch(e){setError(e instanceof Error?e.message:'Unable to save workflow.')}finally{setSaving(false)}}
