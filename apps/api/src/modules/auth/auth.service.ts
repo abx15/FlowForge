@@ -103,14 +103,15 @@ export class AuthService {
   async requestEmailVerification(emailInput: string) {
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
+    let developmentVerificationToken: string | undefined;
     if (user && !user.emailVerifiedAt) {
-      const token = await this.createVerificationToken(user.id);
-      await this.sendEmail(email, 'Verify your FlowForge email', this.verificationUrl(token));
+      developmentVerificationToken = await this.createVerificationToken(user.id);
+      await this.sendEmail(email, 'Verify your FlowForge email', this.verificationUrl(developmentVerificationToken));
     }
     return {
       success: true,
       message: 'If the account exists and needs verification, an email will be sent.',
-      ...(process.env.NODE_ENV !== 'production' && user && !user.emailVerifiedAt ? { developmentVerificationToken: await this.latestVerificationToken(user.id) } : {}),
+      ...(process.env.NODE_ENV !== 'production' && developmentVerificationToken ? { developmentVerificationToken } : {}),
     };
   }
 
@@ -167,10 +168,6 @@ export class AuthService {
     return token;
   }
 
-  private async latestVerificationToken(userId: string) {
-    const token = await this.prisma.emailVerificationToken.findFirst({ where: { userId, consumedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
-    return token?.tokenHash;
-  }
 
   private async createSession(user: { id: string; email: string; name: string | null; memberships: Array<{ workspace: { id: string; name: string; slug: string }; role: string }> }, meta: ClientMeta) {
     const refreshSecret = this.refreshSecret();
