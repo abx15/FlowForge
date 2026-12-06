@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Headers, Param, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Headers, NotFoundException, Param, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
@@ -12,7 +12,7 @@ export class ExecutionsController {
     if (!workspaceId) throw new BadRequestException('X-Workspace-Id header is required.');
     await this.workspaces.assertMember(req.user.sub, workspaceId);
     const execution = await this.prisma.execution.findFirst({ where: { id, workflowVersion: { workflow: { workspaceId } } }, select: { id: true, status: true, input: true, output: true, error: true, startedAt: true, finishedAt: true, createdAt: true } });
-    if (!execution) return { error: 'EXECUTION_NOT_FOUND' };
+    if (!execution) throw new NotFoundException('Execution not found.');
     return execution;
   }
 }
