@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import ReactFlow, { addEdge, Background, Controls, MiniMap, useEdgesState, useNodesState, type Connection, type Edge, type Node } from '@xyflow/react';
+import { ReactFlow, addEdge, Background, Controls, MiniMap, useEdgesState, useNodesState, type Connection, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 type SavedWorkflow = { id: string; name: string; status: string; versions: Array<{ graph: { nodes?: Node[]; edges?: Edge[] } }> };
