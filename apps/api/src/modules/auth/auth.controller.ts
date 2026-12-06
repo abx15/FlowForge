@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -26,7 +26,7 @@ export class AuthController {
   @Post('register') register(@Body() body: RegisterDto, @Req() req: Request) { return this.auth.register(body, this.meta(req)); }
   @Post('login') @HttpCode(HttpStatus.OK) login(@Body() body: LoginDto, @Req() req: Request) { return this.auth.login(body, this.meta(req)); }
   @Post('refresh') @HttpCode(HttpStatus.OK) refresh(@Body() body: RefreshDto, @Req() req: Request) { return this.auth.refresh(body.refreshToken, this.meta(req)); }
-  @Post('logout') @HttpCode(HttpStatus.OK) logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.user?.sid); }
+  @Post('logout') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.user?.sid); }
   @Post('logout-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logoutAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
   @Post('verify-email') verifyEmail(@Body() body: TokenDto) { return this.auth.verifyEmail(body.token); }
   @Post('resend-verification') resendVerification(@Body() body: EmailDto) { return this.auth.requestEmailVerification(body.email); }
@@ -35,5 +35,5 @@ export class AuthController {
 
   @Get('me') @UseGuards(AccessTokenGuard) me(@Req() req: AuthenticatedRequest) { return this.auth.me(req.user.sub); }
   @Get('sessions') @UseGuards(AccessTokenGuard) sessions(@Req() req: AuthenticatedRequest) { return this.auth.listSessions(req.user.sub, req.user.sid); }
-  @Post('sessions/revoke-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
+  @Delete('sessions/:id') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeSession(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.auth.revokeSession(req.user.sub, id); }\n  @Post('sessions/revoke-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
 }
