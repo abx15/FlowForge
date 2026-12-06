@@ -26,7 +26,7 @@ export class AuthController {
   @Post('register') register(@Body() body: RegisterDto, @Req() req: Request) { return this.auth.register(body, this.meta(req)); }
   @Post('login') @HttpCode(HttpStatus.OK) login(@Body() body: LoginDto, @Req() req: Request) { return this.auth.login(body, this.meta(req)); }
   @Post('refresh') @HttpCode(HttpStatus.OK) refresh(@Body() body: RefreshDto, @Req() req: Request) { return this.auth.refresh(body.refreshToken, this.meta(req)); }
-  @Post('logout') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.user?.sid); }
+  @Post('logout') @HttpCode(HttpStatus.OK) logout(@Body() body: RefreshDto) { return this.auth.logoutWithRefreshToken(body.refreshToken); }
   @Post('logout-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logoutAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
   @Post('verify-email') verifyEmail(@Body() body: TokenDto) { return this.auth.verifyEmail(body.token); }
   @Post('resend-verification') resendVerification(@Body() body: EmailDto) { return this.auth.requestEmailVerification(body.email); }
