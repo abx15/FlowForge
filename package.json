@@ -1,1 +1,22 @@
-{"name":"flowforge","version":"0.1.0","private":true,"packageManager":"pnpm@10.0.0","scripts":{"build":"turbo run build","dev":"turbo run dev","lint":"turbo run lint","typecheck":"turbo run typecheck","test":"turbo run test","format":"prettier --write ."},"devDependencies":{"prettier":"^3.5.0","turbo":"^2.4.0","typescript":"^5.7.0"}}
+{
+  "name": "flowforge",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "build": "pnpm --filter @flowforge/database generate && turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "db:generate": "pnpm --filter @flowforge/database generate",
+    "db:migrate": "pnpm --filter @flowforge/database migrate",
+    "db:deploy": "pnpm --filter @flowforge/database migrate:deploy"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.0",
+    "turbo": "^2.4.0",
+    "typescript": "^5.7.0"
+  }
+}
