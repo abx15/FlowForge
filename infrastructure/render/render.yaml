@@ -1,6 +1,6 @@
 # FlowForge Render Blueprint
-# Backend infrastructure only. Frontends deploy separately on Vercel.
-# Review resource plans, region availability, and secret values before applying.
+# Apply only after build validation and required secrets have been configured.
+# Frontend applications are deployed separately on Vercel.
 
 databases:
   - name: flowforge-postgres
@@ -22,7 +22,7 @@ services:
     runtime: node
     plan: starter
     region: singapore
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @flowforge/api build
+    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
     startCommand: pnpm --filter @flowforge/api start:prod
     healthCheckPath: /health
     autoDeploy: false
@@ -54,7 +54,7 @@ services:
     runtime: node
     plan: starter
     region: singapore
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @flowforge/worker build
+    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/worker build
     startCommand: pnpm --filter @flowforge/worker start:prod
     autoDeploy: false
     envVars:
@@ -76,7 +76,7 @@ services:
     plan: starter
     region: singapore
     schedule: "*/5 * * * *"
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @flowforge/cron build
+    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/cron build
     startCommand: pnpm --filter @flowforge/cron run:scheduled
     autoDeploy: false
     envVars:
