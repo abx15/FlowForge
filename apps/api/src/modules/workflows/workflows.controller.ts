@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { WorkflowsService } from './workflows.service';
@@ -8,7 +8,7 @@ class UpdateWorkflowDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(100
 @UseGuards(AccessTokenGuard)
 export class WorkflowsController {
   constructor(private readonly workflows: WorkflowsService) {}
-  private workspaceId(value?: string) { if (!value) throw new Error('X-Workspace-Id header is required.'); return value; }
+  private workspaceId(value?: string) { if (!value) throw new BadRequestException('X-Workspace-Id header is required.'); return value; }
   @Get() list(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId?: string) { return this.workflows.list(req.user.sub, this.workspaceId(workspaceId)); }
   @Post() create(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Body() body: CreateWorkflowDto) { return this.workflows.create(req.user.sub, this.workspaceId(workspaceId), body); }
   @Get(':id') get(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.get(req.user.sub, this.workspaceId(workspaceId), id); }
