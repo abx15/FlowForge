@@ -8,38 +8,98 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String?
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  memberships  Membership[]
-  ownedWorkspaces Workspace[] @relation("WorkspaceOwner")
+  id                  String              @id @default(cuid())
+  email               String              @unique
+  name                String?
+  passwordHash        String
+  emailVerifiedAt     DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  memberships         Membership[]
+  ownedWorkspaces     Workspace[]         @relation("WorkspaceOwner")
+  refreshSessions     RefreshSession[]
+  verificationTokens  EmailVerificationToken[]
+  passwordResetTokens PasswordResetToken[]
+  sentInvitations     WorkspaceInvitation[] @relation("InvitationSender")
+}
+
+model RefreshSession {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, consumedAt])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, consumedAt])
+  @@index([expiresAt])
 }
 
 model Workspace {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  ownerId   String
-  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  memberships Membership[]
-  workflows Workflow[]
+  id           String                 @id @default(cuid())
+  name         String
+  slug         String                 @unique
+  ownerId      String
+  owner        User                   @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  memberships  Membership[]
+  workflows    Workflow[]
+  invitations  WorkspaceInvitation[]
 }
 
 model Membership {
-  id          String @id @default(cuid())
+  id          String        @id @default(cuid())
   userId      String
   workspaceId String
   role        WorkspaceRole @default(MEMBER)
-  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
   @@unique([userId, workspaceId])
   @@index([workspaceId, role])
+}
+
+model WorkspaceInvitation {
+  id          String        @id @default(cuid())
+  workspaceId String
+  email       String
+  role        WorkspaceRole @default(MEMBER)
+  tokenHash   String        @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy   User          @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Cascade)
+  @@index([workspaceId, email, acceptedAt])
+  @@index([expiresAt])
 }
 
 enum WorkspaceRole {
@@ -50,27 +110,27 @@ enum WorkspaceRole {
 }
 
 model Workflow {
-  id          String @id @default(cuid())
+  id          String         @id @default(cuid())
   workspaceId String
   name        String
   description String?
   status      WorkflowStatus @default(DRAFT)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   versions    WorkflowVersion[]
   @@index([workspaceId, updatedAt])
 }
 
 model WorkflowVersion {
-  id         String @id @default(cuid())
-  workflowId String
-  version    Int
-  graph      Json
+  id          String      @id @default(cuid())
+  workflowId  String
+  version     Int
+  graph       Json
   publishedAt DateTime?
-  createdAt  DateTime @default(now())
-  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
-  executions Execution[]
+  createdAt   DateTime    @default(now())
+  workflow    Workflow    @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  executions  Execution[]
   @@unique([workflowId, version])
 }
 
@@ -82,7 +142,7 @@ enum WorkflowStatus {
 }
 
 model Execution {
-  id                String @id @default(cuid())
+  id                String          @id @default(cuid())
   workflowVersionId String
   status            ExecutionStatus @default(QUEUED)
   input             Json?
@@ -90,7 +150,7 @@ model Execution {
   error             Json?
   startedAt         DateTime?
   finishedAt        DateTime?
-  createdAt         DateTime @default(now())
+  createdAt         DateTime        @default(now())
   workflowVersion   WorkflowVersion @relation(fields: [workflowVersionId], references: [id])
   @@index([status, createdAt])
 }
