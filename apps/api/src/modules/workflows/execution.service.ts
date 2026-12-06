@@ -1,11 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 
 @Injectable()
-export class WorkflowExecutionService {
+export class WorkflowExecutionService implements OnModuleDestroy {
   private readonly connection = new IORedis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379', { maxRetriesPerRequest: null });
   private readonly queue = new Queue('workflow-executions', { connection: this.connection });
   constructor(private readonly prisma: PrismaService, private readonly workspaces: WorkspacesService) {}
@@ -25,5 +25,5 @@ export class WorkflowExecutionService {
     }
     return { executionId: execution.id, status: 'QUEUED' };
   }
-  async close() { await this.queue.close(); await this.connection.quit(); }
+  async onModuleDestroy() { await this.queue.close(); await this.connection.quit(); }
 }
