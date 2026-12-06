@@ -19,7 +19,11 @@
     "rxjs": "^7.8.1",
     "helmet": "^8.0.0",
     "zod": "^3.24.2",
-    "@flowforge/database": "workspace:*"
+    "@flowforge/database": "workspace:*",
+    "@nestjs/jwt": "^11.0.0",
+    "argon2": "^0.41.1",
+    "class-validator": "^0.14.1",
+    "class-transformer": "^0.5.1"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
