@@ -1,23 +1,15 @@
 # FlowForge Render Blueprint
-# Cost-minimized configuration. Free instances have platform limitations:
-# web services may sleep, free Postgres is temporary/limited, and some service
-# types may not support the free plan. Review the Render plan before applying.
+# Neon is the primary PostgreSQL provider; do not create a Render Postgres DB.
+# Free Render web services sleep when idle and free background/cron resources
+# may not be available. Review supported plans before applying.
 # Frontend applications are deployed separately on Vercel.
-
-databases:
-  - name: flowforge-postgres
-    databaseName: flowforge
-    user: flowforge
-    plan: free
-    postgresMajorVersion: "16"
-    ipAllowList: []
 
 services:
   - type: keyvalue
     name: flowforge-redis
     plan: free
     region: singapore
-    maxmemoryPolicy: allkeys-lru
+    maxmemoryPolicy: allkeys_lru
     ipAllowList: []
 
   - type: web
@@ -25,7 +17,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
     startCommand: pnpm --filter @flowforge/api start:prod
     healthCheckPath: /health
     autoDeploy: false
@@ -33,9 +25,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: flowforge-postgres
-          property: connectionString
+        sync: false
       - key: REDIS_URL
         fromService:
           name: flowforge-redis
@@ -57,16 +47,14 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/worker build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/worker build
     startCommand: pnpm --filter @flowforge/worker start:prod
     autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: flowforge-postgres
-          property: connectionString
+        sync: false
       - key: REDIS_URL
         fromService:
           name: flowforge-redis
@@ -79,16 +67,14 @@ services:
     plan: free
     region: singapore
     schedule: "*/5 * * * *"
-    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/cron build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/cron build
     startCommand: pnpm --filter @flowforge/cron run:scheduled
     autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: flowforge-postgres
-          property: connectionString
+        sync: false
       - key: REDIS_URL
         fromService:
           name: flowforge-redis
