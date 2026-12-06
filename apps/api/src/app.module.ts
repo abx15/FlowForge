@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './modules/health/health.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { WorkspacesModule } from './modules/workspaces/workspaces.module';
+import { WorkflowsModule } from './modules/workflows/workflows.module';
 
-@Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), HealthModule],
-})
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), HealthModule, AuthModule, WorkspacesModule, WorkflowsModule] })
 export class AppModule {}
