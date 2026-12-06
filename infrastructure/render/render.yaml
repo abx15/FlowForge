@@ -1,19 +1,21 @@
 # FlowForge Render Blueprint
-# Apply only after build validation and required secrets have been configured.
+# Cost-minimized configuration. Free instances have platform limitations:
+# web services may sleep, free Postgres is temporary/limited, and some service
+# types may not support the free plan. Review the Render plan before applying.
 # Frontend applications are deployed separately on Vercel.
 
 databases:
   - name: flowforge-postgres
     databaseName: flowforge
     user: flowforge
-    plan: basic_256mb
+    plan: free
     postgresMajorVersion: "16"
     ipAllowList: []
 
 services:
   - type: keyvalue
     name: flowforge-redis
-    plan: starter
+    plan: free
     region: singapore
     maxmemoryPolicy: allkeys-lru
     ipAllowList: []
@@ -21,7 +23,7 @@ services:
   - type: web
     name: flowforge-api
     runtime: node
-    plan: starter
+    plan: free
     region: singapore
     buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
     startCommand: pnpm --filter @flowforge/api start:prod
@@ -53,7 +55,7 @@ services:
   - type: worker
     name: flowforge-worker
     runtime: node
-    plan: starter
+    plan: free
     region: singapore
     buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/worker build
     startCommand: pnpm --filter @flowforge/worker start:prod
@@ -74,7 +76,7 @@ services:
   - type: cron
     name: flowforge-cron
     runtime: node
-    plan: starter
+    plan: free
     region: singapore
     schedule: "*/5 * * * *"
     buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/cron build
