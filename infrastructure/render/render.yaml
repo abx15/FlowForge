@@ -1,8 +1,8 @@
 # FlowForge Render Blueprint
-# Neon is the primary PostgreSQL provider; do not create a Render Postgres DB.
-# Free Render web services sleep when idle and free background/cron resources
-# may not be available. Review supported plans before applying.
-# Frontend applications are deployed separately on Vercel.
+# Free-compatible infrastructure: Render Web Service + Key Value.
+# Neon PostgreSQL is the primary database and is configured via DATABASE_URL.
+# Render Free does not support Background Workers or Cron Jobs; those require
+# paid compute. See docs/architecture.md for the worker/scheduler topology.
 
 services:
   - type: keyvalue
@@ -41,42 +41,3 @@ services:
         generateValue: true
       - key: CREDENTIAL_ENCRYPTION_KEY
         sync: false
-
-  - type: worker
-    name: flowforge-worker
-    runtime: node
-    plan: free
-    region: singapore
-    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/worker build
-    startCommand: pnpm --filter @flowforge/worker start:prod
-    autoDeploy: false
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        fromService:
-          name: flowforge-redis
-          type: keyvalue
-          property: connectionString
-
-  - type: cron
-    name: flowforge-cron
-    runtime: node
-    plan: free
-    region: singapore
-    schedule: "*/5 * * * *"
-    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/cron build
-    startCommand: pnpm --filter @flowforge/cron run:scheduled
-    autoDeploy: false
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        fromService:
-          name: flowforge-redis
-          type: keyvalue
-          property: connectionString
