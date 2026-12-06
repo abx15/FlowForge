@@ -35,5 +35,6 @@ export class AuthController {
 
   @Get('me') @UseGuards(AccessTokenGuard) me(@Req() req: AuthenticatedRequest) { return this.auth.me(req.user.sub); }
   @Get('sessions') @UseGuards(AccessTokenGuard) sessions(@Req() req: AuthenticatedRequest) { return this.auth.listSessions(req.user.sub, req.user.sid); }
-  @Delete('sessions/:id') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeSession(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.auth.revokeSession(req.user.sub, id); }\n  @Post('sessions/revoke-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
+  @Delete('sessions/:id') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeSession(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.auth.revokeSession(req.user.sub, id); }
+  @Post('sessions/revoke-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) revokeAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
 }
