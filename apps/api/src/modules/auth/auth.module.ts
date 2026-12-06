@@ -4,10 +4,11 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AccessTokenGuard } from './access-token.guard';
 
+const jwtSecret = process.env.JWT_ACCESS_SECRET ?? (process.env.NODE_ENV === 'production' ? undefined : 'local-only-change-me');
+if (!jwtSecret) throw new Error('JWT_ACCESS_SECRET must be configured in production.');
+
 @Module({
-  imports: [JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET ?? 'local-only-change-me', signOptions: { expiresIn: '15m' } })],
-  controllers: [AuthController],
-  providers: [AuthService, AccessTokenGuard],
-  exports: [AccessTokenGuard, JwtModule],
+  imports: [JwtModule.register({ secret: jwtSecret, signOptions: { expiresIn: '15m' } })],
+  controllers: [AuthController], providers: [AuthService, AccessTokenGuard], exports: [AccessTokenGuard, JwtModule],
 })
 export class AuthModule {}
