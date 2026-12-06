@@ -1,0 +1,48 @@
+name: FlowForge Operations
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flowforge-operations
+  cancel-in-progress: false
+
+jobs:
+  keep-worker-awake:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '*/10 * * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping worker health endpoint
+        env:
+          WORKER_URL: https://flowforge-worker-sqzc.onrender.com
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 "$WORKER_URL/health"
+
+  scheduler:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '*/15 * * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pnpm
+        run: npm install --global pnpm@10.26.1
+      - name: Install workspace
+        run: pnpm install --no-frozen-lockfile
+      - name: Generate Prisma client
+        run: pnpm --filter @flowforge/database generate
+      - name: Build scheduler
+        run: pnpm --filter @flowforge/cron build
+      - name: Run scheduler tick
+        env:
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+        run: |
+          test -n "$REDIS_URL" || (echo "Missing GitHub Actions secret REDIS_URL" && exit 1)
+          pnpm --filter @flowforge/cron run:scheduled

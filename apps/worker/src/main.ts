@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma, PrismaClient } from '@flowforge/database';
@@ -71,6 +72,24 @@ async function execute(job: Job<{ executionId: string }>) {
 }
 
 const worker = new Worker('workflow-executions', execute, { connection, concurrency: Number(process.env.WORKER_CONCURRENCY ?? 5) });
+
+// Render free web services must expose an HTTP port. This endpoint also gives
+// external monitors a lightweight way to keep the worker process warm.
+const healthServer = createServer(async (req, res) => {
+  if (req.url !== '/health' && req.url !== '/') {
+    res.writeHead(404).end('Not found');
+    return;
+  }
+  try {
+    const redisStatus = await connection.ping();
+    res.writeHead(redisStatus === 'PONG' ? 200 : 503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ service: 'flowforge-worker', status: redisStatus === 'PONG' ? 'ok' : 'degraded', timestamp: new Date().toISOString() }));
+  } catch {
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ service: 'flowforge-worker', status: 'degraded' }));
+  }
+});
+healthServer.listen(Number(process.env.PORT ?? 10000), '0.0.0.0');
 worker.on('completed', (job) => console.info('Execution completed', job.id));
 worker.on('failed', (job, error) => console.error('Execution failed', job?.id, error));
 

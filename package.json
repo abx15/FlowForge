@@ -2,7 +2,7 @@
   "name": "flowforge",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@10.0.0",
+  "packageManager": "pnpm@10.26.1",
   "scripts": {
     "build": "pnpm --filter @flowforge/database generate && turbo run build",
     "dev": "turbo run dev --parallel",
@@ -18,5 +18,8 @@
     "prettier": "^3.5.0",
     "turbo": "^2.4.0",
     "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }
