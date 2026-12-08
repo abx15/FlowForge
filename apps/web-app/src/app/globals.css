@@ -65,3 +65,14 @@
 .usage-grid small{display:block;font-size:10px;color:var(--muted)}
 .usage-grid strong{display:block;margin-top:8px;font:700 22px Manrope;color:var(--green)}
 @media(max-width:700px){.usage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.template-card{display:flex;flex-direction:column;gap:12px;padding:20px;border:1px solid var(--line);border-radius:13px;background:#fff}
+.template-card>small{font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--green);font-weight:800}
+.template-card h2{font:700 18px Manrope;margin:0}
+.template-card p{font-size:12px;line-height:1.6;color:var(--muted);min-height:58px}
+.template-card label{display:grid;gap:6px;font-size:10px;font-weight:700}
+.template-card input,.template-card select{padding:10px;border:1px solid var(--line);border-radius:8px;font:12px 'DM Sans'}
+.template-card button{margin-top:auto}
+@media(max-width:900px){.template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.template-grid{grid-template-columns:1fr}}
