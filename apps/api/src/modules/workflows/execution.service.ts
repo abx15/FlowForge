@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
-import { Prisma, PrismaService } from '../database/prisma.module';
+import { Prisma } from '@flowforge/database';
+import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 
 @Injectable()
