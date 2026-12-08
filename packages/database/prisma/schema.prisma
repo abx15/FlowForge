@@ -151,6 +151,7 @@ model Execution {
   startedAt         DateTime?
   finishedAt        DateTime?
   cancelRequestedAt DateTime?
+  timedOutAt        DateTime?
   attemptCount      Int             @default(0)
   createdAt         DateTime        @default(now())
   workflowVersion   WorkflowVersion @relation(fields: [workflowVersionId], references: [id])
