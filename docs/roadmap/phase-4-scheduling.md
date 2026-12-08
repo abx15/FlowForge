@@ -11,7 +11,8 @@
 - Failed queue dispatches are recorded against the schedule occurrence.
 - A protected `POST /api/v1/schedules/dispatch` endpoint accepts a bearer `SCHEDULER_SECRET`.
 - GitHub Actions scheduled operations can call the dispatch endpoint every ten minutes, keeping the scheduler within the free-tier architecture.
-- Workflow editor includes a schedule management panel for cron expression, timezone, enable/pause, and delete operations.
+- Workflow editor includes a schedule management panel for cron expression, timezone, enable/pause, delete, and occurrence history.
+- Workflow editor includes signed webhook creation, one-time credential display, endpoint disabling, and delivery history.
 - Signed inbound webhook endpoints with AES-256-GCM encrypted signing secrets, HMAC-SHA256 signatures, five-minute timestamp freshness, and idempotency keys.
 - Webhook delivery records and workspace-scoped endpoint/delivery management APIs.
 - Public ingress uses the exact raw request body for signature verification; arbitrary unsigned requests are rejected.
@@ -22,7 +23,9 @@ Set the same high-entropy `SCHEDULER_SECRET` value in:
 1. Render API environment variable `SCHEDULER_SECRET`.
 2. GitHub repository Actions secret `SCHEDULER_SECRET`.
 
-Do not put the secret in source code or commit it. Until both values are configured, the GitHub Actions schedule step intentionally skips dispatch.
+For webhook endpoint creation, configure `API_PUBLIC_URL` to the public API origin and keep `CREDENTIAL_ENCRYPTION_KEY` available to the API. The signing secret is encrypted at rest and shown to the user only once.
+
+Do not put secrets in source code or commit them. Until both scheduler-secret values are configured, the GitHub Actions schedule step intentionally skips dispatch.
 
 ## Webhook signature contract
 
