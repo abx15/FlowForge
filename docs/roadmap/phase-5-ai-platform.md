@@ -9,6 +9,14 @@
 - Prompt templates can interpolate simple execution-state keys using `{{key}}`.
 - Generated text is written to a configured execution-state output key and persisted in the step output.
 - AI requests have a 30-second node-level abort timeout and use a stable idempotency key across queue retries.
+- Workspace AI usage ledger records input/output/total tokens by execution and node.
+- Workspace owners/admins can set a monthly token budget; the worker estimates prompt plus max output tokens before issuing a provider request.
+- Workspace usage dashboard shows month-to-date token totals and remaining budget.
+
+## API
+
+- `GET /api/v1/workspaces/:workspaceId/ai-usage`
+- `PATCH /api/v1/workspaces/:workspaceId/ai-usage-limit` (owner/admin only; 0 means unlimited)
 
 ## Required configuration
 
@@ -18,7 +26,7 @@
 
 ## Remaining Phase 5 work
 
-- Add token/cost usage metering per workspace and configurable budgets.
+- Add provider cost estimation and concurrency-safe token reservations for strict budget enforcement.
 - Add templates and reusable prompt assets.
 - Add more AI providers through explicit provider adapters.
 - Add multi-step agent nodes with bounded tool permissions.
