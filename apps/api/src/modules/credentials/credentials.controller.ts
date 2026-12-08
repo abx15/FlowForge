@@ -1,21 +1,20 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Headers, IsIn, IsOptional, IsString,
-  MaxLength, MinLength, Param, Patch, Post, Req, UseGuards,
+  BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Req, UseGuards,
 } from '@nestjs/common';
-import { IsIn as IsClassIn, IsOptional as IsClassOptional, IsString as IsClassString, MaxLength as IsClassMax, MinLength as IsClassMin } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { CredentialsService } from './credentials.service';
 
 const providers = ['openai', 'gemini', 'anthropic', 'custom'] as const;
 class CreateCredentialDto {
-  @IsClassString() @IsClassMin(2) @IsClassMax(80) name!: string;
-  @IsClassString() @IsClassIn([...providers]) provider!: string;
-  @IsClassString() @IsClassMin(8) @IsClassMax(10000) secret!: string;
+  @IsString() @MinLength(2) @MaxLength(80) name!: string;
+  @IsString() @IsIn([...providers]) provider!: string;
+  @IsString() @MinLength(8) @MaxLength(10000) secret!: string;
 }
 class UpdateCredentialDto {
-  @IsClassOptional() @IsClassString() @IsClassMin(2) @IsClassMax(80) name?: string;
-  @IsClassOptional() @IsClassString() @IsClassIn([...providers]) provider?: string;
-  @IsClassOptional() @IsClassString() @IsClassMin(8) @IsClassMax(10000) secret?: string;
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(80) name?: string;
+  @IsOptional() @IsString() @IsIn([...providers]) provider?: string;
+  @IsOptional() @IsString() @MinLength(8) @MaxLength(10000) secret?: string;
 }
 
 @Controller('credentials')
