@@ -1,11 +1,11 @@
-import { BadRequestException, Body, Controller, Get, Headers, IsOptional, IsString, MaxLength, MinLength, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { IsOptional as Optional, IsString as StringField, MaxLength as Max, MinLength as Min } from 'class-validator';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { TemplatesService } from './templates.service';
 
 class CreateFromTemplateDto {
-  @StringField() @Min(2) @Max(100) name!: string;
-  @Optional() @StringField() @Max(128) credentialId?: string;
+  @IsString() @MinLength(2) @MaxLength(100) name!: string;
+  @IsOptional() @IsString() @MaxLength(128) credentialId?: string;
 }
 
 @Controller('workflow-templates')
