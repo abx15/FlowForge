@@ -154,6 +154,7 @@ async function execute(job: Job<ExecutionJob>) {
       activeStepId = undefined;
     }
 
+    if (Date.now() - attemptStartedAt > timeoutMs) throw new Error(`EXECUTION_TIMEOUT: Workflow exceeded ${timeoutMs}ms.`);
     const finalState = await prisma.execution.findUnique({ where: { id: execution.id }, select: { cancelRequestedAt: true, status: true } });
     if (finalState?.cancelRequestedAt || finalState?.status === 'CANCELLED') {
       await prisma.execution.update({ where: { id: execution.id }, data: { status: 'CANCELLED', finishedAt: new Date() } });
