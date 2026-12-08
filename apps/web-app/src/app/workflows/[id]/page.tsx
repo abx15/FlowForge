@@ -17,6 +17,7 @@ type FlowNodeData = {
   message?: string;
   outputKey?: string;
 };
+type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type SavedWorkflow = {
   id: string;
   name: string;
@@ -51,6 +52,11 @@ export default function WorkflowEditorPage() {
   const [workflow, setWorkflow] = useState<SavedWorkflow | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; version: number; publishedAt?: string | null; createdAt: string }>>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [showSchedules, setShowSchedules] = useState(false);
+  const [schedules, setSchedules] = useState<WorkflowSchedule[]>([]);
+  const [scheduleCron, setScheduleCron] = useState('0 9 * * 1-5');
+  const [scheduleTimezone, setScheduleTimezone] = useState('Asia/Kolkata');
+  const [scheduleBusy, setScheduleBusy] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
@@ -200,6 +206,68 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  async function toggleSchedules() {
+    if (!workflow || !workspaceId) return;
+    if (showSchedules) { setShowSchedules(false); return; }
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load schedules.');
+      setSchedules(data);
+      setShowSchedules(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load schedules.');
+    }
+  }
+
+  async function createSchedule() {
+    if (!workflow || !workspaceId || workflow.status !== 'ACTIVE') return;
+    setScheduleBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
+        body: JSON.stringify({ cronExpression: scheduleCron, timezone: scheduleTimezone }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not create schedule.');
+      setSchedules((current) => [data, ...current]);
+      setMessage('Schedule created.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create schedule.');
+    } finally { setScheduleBusy(false); }
+  }
+
+  async function toggleSchedule(schedule: WorkflowSchedule) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules/' + schedule.id, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
+        body: JSON.stringify({ enabled: !schedule.enabled }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not update schedule.');
+      setSchedules((current) => current.map((item) => item.id === schedule.id ? data : item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update schedule.');
+    }
+  }
+
+  async function deleteSchedule(scheduleId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules/' + scheduleId, {
+        method: 'DELETE', headers: { 'x-workspace-id': workspaceId },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not delete schedule.');
+      setSchedules((current) => current.filter((item) => item.id !== scheduleId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete schedule.');
+    }
+  }
+
   async function run() {
     if (!workflow || !workspaceId) return;
     setRunning(true); setMessage(''); setError('');
@@ -239,6 +307,7 @@ export default function WorkflowEditorPage() {
           <button className="run-button" onClick={run} disabled={running || !workflow}>{running ? 'Running…' : '▶ Test run'}</button>
           <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
           <button onClick={toggleHistory} disabled={!workflow}>{showHistory ? 'Hide versions' : 'Version history'}</button>
+          <button onClick={toggleSchedules} disabled={!workflow}>{showSchedules ? 'Hide schedules' : 'Schedules'}</button>
           <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
@@ -285,6 +354,20 @@ export default function WorkflowEditorPage() {
             {['data.set', 'logic.condition'].includes(String(selectedNode.data.nodeType)) && <label>Value<input value={String(selectedNode.data.value ?? '')} onChange={(e) => updateSelectedNode({ value: e.target.value })} maxLength={500} /></label>}
             {selectedNode.data.nodeType === 'logic.condition' && <label>Operator<select value={String(selectedNode.data.operator ?? 'equals')} onChange={(e) => updateSelectedNode({ operator: e.target.value })}><option value="exists">Exists</option><option value="equals">Equals</option><option value="not_equals">Not equals</option><option value="contains">Contains</option><option value="greater_than">Greater than</option><option value="less_than">Less than</option></select></label>}
             {selectedNode.data.nodeType === 'output.log' && <label>Message<input value={String(selectedNode.data.message ?? '')} onChange={(e) => updateSelectedNode({ message: e.target.value })} maxLength={500} /></label>}
+          </section>}
+          {showSchedules && <section className="version-history">
+            <p className="eyebrow">SCHEDULES</p>
+            {workflow?.status !== 'ACTIVE' && <p className="library-note">Publish this workflow before adding a schedule.</p>}
+            <label>Cron expression<input value={scheduleCron} onChange={(e) => setScheduleCron(e.target.value)} placeholder="0 9 * * 1-5" /></label>
+            <label>Timezone<input value={scheduleTimezone} onChange={(e) => setScheduleTimezone(e.target.value)} placeholder="Asia/Kolkata" /></label>
+            <button onClick={createSchedule} disabled={scheduleBusy || workflow?.status !== 'ACTIVE'}>{scheduleBusy ? 'Adding…' : '＋ Add schedule'}</button>
+            <p className="library-note">Free scheduler checks every 10 minutes, so a scheduled run may start a few minutes after its cron time.</p>
+            {schedules.map((schedule) => <div key={schedule.id} className="version-item">
+              <span><b>{schedule.cronExpression}</b><small>{schedule.timezone} · Next {new Date(schedule.nextRunAt).toLocaleString()}</small></span>
+              <button onClick={() => toggleSchedule(schedule)}>{schedule.enabled ? 'Pause' : 'Enable'}</button>
+              <button onClick={() => deleteSchedule(schedule.id)}>Delete</button>
+            </div>)}
+            {!schedules.length && <p className="auth-muted">No schedules configured.</p>}
           </section>}
           {showHistory && <section className="version-history">
             <p className="eyebrow">SAVED VERSIONS</p>
