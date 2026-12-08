@@ -157,7 +157,7 @@ async function execute(job: Job<ExecutionJob>) {
         const apiKey = decryptSecret(credential.secretCiphertext);
         const prompt = promptTemplate.replace(/\\{\\{\\s*([a-zA-Z0-9_.-]+)\\s*\\}\\}/g, (_match, key: string) => {
           const value = state[key];
-          return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value);
+          return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
         });
         const monthStart = new Date();
         monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
@@ -206,7 +206,7 @@ async function execute(job: Job<ExecutionJob>) {
             executionId: execution.id, nodeId: node.id, provider: 'openai', model,
             inputTokens, outputTokens, totalTokens,
           },
-          update: { inputTokens, outputTokens, totalTokens, model },
+          update: { inputTokens, outputTokens, totalTokens, model, createdAt: new Date() },
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
