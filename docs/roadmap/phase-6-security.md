@@ -44,9 +44,9 @@ Redis is a queue/coordination layer, not the source of truth. The free Redis ins
 
 ## Remaining before Phase 6 can be complete
 
-- End-to-end tests for authentication, workspace RBAC, credential isolation, schedule dispatch and webhook replay.
+- End-to-end tests for authentication, workspace RBAC, platform RBAC, credential isolation, schedule dispatch and webhook replay.
 - Concurrency tests for monthly AI budgets and schedule claiming.
 - A tested queue-recovery procedure for Redis data loss.
 - Restore rehearsal from a real backup and a documented recovery-time objective.
 - Production CSP review, dependency vulnerability remediation and independent security review.
-- Admin console RBAC and audit log coverage.
+- Platform Control Room and platform role hierarchy are implemented; audit log coverage and independent security review remain.
