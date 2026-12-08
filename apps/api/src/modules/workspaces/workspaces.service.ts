@@ -57,6 +57,42 @@ export class WorkspacesService {
     return membership;
   }
 
+  async getAiUsage(userId: string, workspaceId: string) {
+    await this.assertMember(userId, workspaceId);
+    const monthStart = new Date();
+    monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
+    const [workspace, usage] = await Promise.all([
+      this.prisma.workspace.findUnique({ where: { id: workspaceId }, select: { aiMonthlyTokenLimit: true } }),
+      this.prisma.aIUsageRecord.aggregate({
+        where: { workspaceId, createdAt: { gte: monthStart } },
+        _sum: { totalTokens: true, inputTokens: true, outputTokens: true },
+      }),
+    ]);
+    const usedTokens = usage._sum.totalTokens ?? 0;
+    const limit = workspace?.aiMonthlyTokenLimit ?? 0;
+    return {
+      monthStart,
+      usedTokens,
+      inputTokens: usage._sum.inputTokens ?? 0,
+      outputTokens: usage._sum.outputTokens ?? 0,
+      monthlyTokenLimit: limit,
+      remainingTokens: limit > 0 ? Math.max(0, limit - usedTokens) : null,
+      unlimited: limit === 0,
+    };
+  }
+
+  async setAiMonthlyTokenLimit(userId: string, workspaceId: string, limit: number) {
+    await this.assertCanManageMembers(userId, workspaceId);
+    if (!Number.isInteger(limit) || limit < 0 || limit > 10_000_000) {
+      throw new BadRequestException('Monthly AI token limit must be between 0 and 10,000,000. Use 0 for unlimited.');
+    }
+    return this.prisma.workspace.update({
+      where: { id: workspaceId },
+      data: { aiMonthlyTokenLimit: limit },
+      select: { id: true, aiMonthlyTokenLimit: true },
+    });
+  }
+
   async invite(userId: string, workspaceId: string, emailInput: string, role: Exclude<WorkspaceRole, 'OWNER'>) {
     const actor = await this.assertCanManageMembers(userId, workspaceId);
     if (role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the workspace owner can invite admins.');
