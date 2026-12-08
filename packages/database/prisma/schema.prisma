@@ -121,6 +121,7 @@ model Workflow {
   versions    WorkflowVersion[]
   schedules   WorkflowSchedule[]
   webhooks    WebhookEndpoint[]
+  credentials WorkspaceCredential[]
   @@index([workspaceId, updatedAt])
 }
 
@@ -270,4 +271,18 @@ enum WebhookDeliveryStatus {
   RECEIVED
   DISPATCHED
   FAILED
+}
+
+
+model WorkspaceCredential {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  name           String
+  provider       String
+  secretCiphertext String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, name])
+  @@index([workspaceId, provider])
 }
