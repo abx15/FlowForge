@@ -1,11 +1,8 @@
 import { createServer } from 'node:http';
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
-import { Prisma, PrismaClient } from '@flowforge/database';
-
-type GraphNode = { id: string; type?: string; data?: Record<string, unknown>; position?: { x: number; y: number } };
-type GraphEdge = { id?: string; source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null };
-type WorkflowGraph = { nodes?: GraphNode[]; edges?: GraphEdge[] };
+import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
+import { orderGraph, evaluateCondition, isConditionEdgeEnabled, type WorkflowGraph, type GraphEdge } from './graph';
 type ExecutionJob = { executionId: string };
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) throw new Error('REDIS_URL is required by the FlowForge worker.');
@@ -13,48 +10,23 @@ const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 3);
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 20) {
   throw new Error('WORKER_CONCURRENCY must be an integer between 1 and 20.');
 }
+const executionTimeoutMs = Number(process.env.EXECUTION_TIMEOUT_MS ?? 300_000);
+if (!Number.isInteger(executionTimeoutMs) || executionTimeoutMs < 1_000 || executionTimeoutMs > 3_600_000) {
+  throw new Error('EXECUTION_TIMEOUT_MS must be between 1000 and 3600000.');
+}
 const prisma = new PrismaClient();
 const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true });
-
-function orderGraph(nodes: GraphNode[], edges: GraphEdge[]) {
-  if (!nodes.length) throw new Error('Cannot execute an empty workflow.');
-  if (nodes.length > 500 || edges.length > 1500) throw new Error('Workflow exceeds the current execution graph limits.');
-  const byId = new Map<string, GraphNode>();
-  for (const node of nodes) {
-    if (!node.id || byId.has(node.id)) throw new Error('Workflow contains a missing or duplicate node id.');
-    byId.set(node.id, node);
-  }
-  const incoming = new Map(nodes.map((node) => [node.id, 0]));
-  const outgoing = new Map(nodes.map((node) => [node.id, [] as string[]]));
-  for (const edge of edges) {
-    if (!byId.has(edge.source) || !byId.has(edge.target)) {
-      throw new Error('Workflow graph contains an edge connected to a missing node.');
-    }
-    outgoing.get(edge.source)!.push(edge.target);
-    incoming.set(edge.target, incoming.get(edge.target)! + 1);
-  }
-  const ready = nodes.filter((node) => incoming.get(node.id) === 0).map((node) => node.id);
-  const ordered: GraphNode[] = [];
-  while (ready.length) {
-    const id = ready.shift()!;
-    ordered.push(byId.get(id)!);
-    for (const target of outgoing.get(id)!) {
-      incoming.set(target, incoming.get(target)! - 1);
-      if (incoming.get(target) === 0) ready.push(target);
-    }
-  }
-  if (ordered.length !== nodes.length) throw new Error('Workflow graph contains a cycle.');
-  return ordered;
-}
 
 const asJson = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value ?? null)) as Prisma.InputJsonValue;
 
 async function execute(job: Job<ExecutionJob>) {
   const attempt = job.attemptsMade + 1;
+  const timeoutMs = executionTimeoutMs;
+  const attemptStartedAt = Date.now();
   const execution = await prisma.execution.findUnique({
     where: { id: job.data.executionId },
-    include: { workflowVersion: true },
+    include: { workflowVersion: { include: { workflow: { select: { workspaceId: true } } } } },
   });
   if (!execution) throw new Error('Execution record was not found.');
   if (execution.status === 'CANCELLED' || execution.cancelRequestedAt) {
@@ -86,6 +58,10 @@ async function execute(job: Job<ExecutionJob>) {
     });
 
     for (const [index, node] of ordered.entries()) {
+      if (Date.now() - attemptStartedAt > timeoutMs) {
+        const timeoutError = new Error(`EXECUTION_TIMEOUT: Workflow exceeded ${timeoutMs}ms.`);
+        throw timeoutError;
+      }
       const latest = await prisma.execution.findUnique({
         where: { id: execution.id },
         select: { cancelRequestedAt: true, status: true },
@@ -151,16 +127,7 @@ async function execute(job: Job<ExecutionJob>) {
         const actual = state[key];
         const operator = typeof data.operator === 'string' ? data.operator : 'exists';
         const expected = data.value;
-        let passed = false;
-        switch (operator) {
-          case 'exists': passed = actual !== undefined && actual !== null; break;
-          case 'equals': passed = actual === expected; break;
-          case 'not_equals': passed = actual !== expected; break;
-          case 'contains': passed = typeof actual === 'string' ? actual.includes(String(expected ?? '')) : Array.isArray(actual) && actual.includes(expected); break;
-          case 'greater_than': passed = typeof actual === 'number' && typeof expected === 'number' && actual > expected; break;
-          case 'less_than': passed = typeof actual === 'number' && typeof expected === 'number' && actual < expected; break;
-          default: throw new Error(`Condition node ${node.id} uses unsupported operator: ${operator}`);
-        }
+        const passed = evaluateCondition(actual, operator, expected);
         state[`condition:${node.id}`] = passed;
         branchResult = passed;
         stepOutput = { key, operator, passed };
@@ -170,6 +137,79 @@ async function execute(job: Job<ExecutionJob>) {
           : typeof data.label === 'string' ? data.label : 'Workflow step completed';
         logs.push({ nodeId: node.id, message, at: new Date().toISOString() });
         stepOutput = { message };
+      } else if (nodeType === 'ai.generate') {
+        const credentialId = data.credentialId;
+        const model = data.model;
+        const promptTemplate = data.prompt;
+        const outputKey = data.outputKey;
+        if (typeof credentialId !== 'string' || typeof model !== 'string' || typeof promptTemplate !== 'string' || typeof outputKey !== 'string') {
+          throw new Error(`AI node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'openai',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`AI credential ${credentialId} was not found for this workspace or is not an OpenAI credential.`);
+        const apiKey = decryptSecret(credential.secretCiphertext);
+        const prompt = promptTemplate.replace(/\\{\\{\\s*([a-zA-Z0-9_.-]+)\\s*\\}\\}/g, (_match, key: string) => {
+          const value = state[key];
+          return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
+        });
+        const monthStart = new Date();
+        monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
+        const usageKey = { executionId_nodeId: { executionId: execution.id, nodeId: node.id } };
+        const [workspaceBudget, usageTotal, previousUsage] = await Promise.all([
+          prisma.workspace.findUnique({ where: { id: execution.workflowVersion.workflow.workspaceId }, select: { aiMonthlyTokenLimit: true } }),
+          prisma.aIUsageRecord.aggregate({
+            where: { workspaceId: execution.workflowVersion.workflow.workspaceId, createdAt: { gte: monthStart } },
+            _sum: { totalTokens: true },
+          }),
+          prisma.aIUsageRecord.findUnique({ where: usageKey, select: { totalTokens: true } }),
+        ]);
+        const tokenLimit = workspaceBudget?.aiMonthlyTokenLimit ?? 0;
+        const usedTokens = Math.max(0, (usageTotal._sum.totalTokens ?? 0) - (previousUsage?.totalTokens ?? 0));
+        const estimatedInputTokens = Math.ceil(prompt.length / 4);
+        const maxOutputTokens = 1000;
+        if (tokenLimit > 0 && usedTokens + estimatedInputTokens + maxOutputTokens > tokenLimit) {
+          throw new Error(`AI_MONTHLY_TOKEN_LIMIT: Workspace monthly token budget of ${tokenLimit} would be exceeded.`);
+        }
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${apiKey}`,
+            'content-type': 'application/json',
+            'Idempotency-Key': `flowforge-${execution.id}-${node.id}`,
+          },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: maxOutputTokens }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        const responseText = await response.text();
+        let result: any;
+        try { result = JSON.parse(responseText); } catch { throw new Error('AI provider returned invalid JSON.'); }
+        if (!response.ok) {
+          const providerMessage = typeof result?.error?.message === 'string' ? result.error.message : `AI provider request failed with HTTP ${response.status}.`;
+          throw new Error(providerMessage.slice(0, 500));
+        }
+        const generatedText = result?.choices?.[0]?.message?.content;
+        if (typeof generatedText !== 'string') throw new Error('AI provider response did not contain generated text.');
+        const inputTokens = Number(result?.usage?.prompt_tokens ?? estimatedInputTokens);
+        const outputTokens = Number(result?.usage?.completion_tokens ?? 0);
+        const totalTokens = Number(result?.usage?.total_tokens ?? inputTokens + outputTokens);
+        await prisma.aIUsageRecord.upsert({
+          where: usageKey,
+          create: {
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            executionId: execution.id, nodeId: node.id, provider: 'openai', model,
+            inputTokens, outputTokens, totalTokens,
+          },
+          update: { inputTokens, outputTokens, totalTokens, model, createdAt: new Date() },
+        });
+        state[outputKey] = generatedText;
+        stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
       } else {
         throw new Error(`Unsupported node type: ${nodeType}`);
       }
@@ -181,30 +221,35 @@ async function execute(job: Job<ExecutionJob>) {
       edges.forEach((edge, edgeIndex) => {
         if (edge.source !== node.id) return;
         if (branchResult !== undefined && edge.sourceHandle) {
-          const handle = edge.sourceHandle.toLowerCase();
-          const isTrueHandle = ['true', 'yes', '1'].includes(handle);
-          const isFalseHandle = ['false', 'no', '0'].includes(handle);
-          if (!isTrueHandle && !isFalseHandle) throw new Error(`Condition node ${node.id} has an unsupported branch handle: ${edge.sourceHandle}`);
-          if ((branchResult && !isTrueHandle) || (!branchResult && !isFalseHandle)) return;
+          if (!isConditionEdgeEnabled(edge, branchResult)) return;
         }
         activeEdges.add(edgeIndex);
       });
       activeStepId = undefined;
     }
 
+    if (Date.now() - attemptStartedAt > timeoutMs) throw new Error(`EXECUTION_TIMEOUT: Workflow exceeded ${timeoutMs}ms.`);
     const finalState = await prisma.execution.findUnique({ where: { id: execution.id }, select: { cancelRequestedAt: true, status: true } });
     if (finalState?.cancelRequestedAt || finalState?.status === 'CANCELLED') {
       await prisma.execution.update({ where: { id: execution.id }, data: { status: 'CANCELLED', finishedAt: new Date() } });
       return { cancelled: true, processedNodes: ordered.length };
     }
     const output = { state, logs, processedNodes: ordered.length, attempt };
-    await prisma.execution.update({
-      where: { id: execution.id },
+    const finalized = await prisma.execution.updateMany({
+      where: { id: execution.id, status: 'RUNNING', cancelRequestedAt: null },
       data: { status: 'SUCCEEDED', output: asJson(output), error: Prisma.DbNull, finishedAt: new Date() },
     });
+    if (!finalized.count) {
+      await prisma.execution.updateMany({
+        where: { id: execution.id, cancelRequestedAt: { not: null }, status: 'RUNNING' },
+        data: { status: 'CANCELLED', finishedAt: new Date() },
+      });
+      return { cancelled: true, processedNodes: ordered.length };
+    }
     return output;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Workflow execution failed.';
+    const timedOut = message.startsWith('EXECUTION_TIMEOUT:');
     if (activeStepId) {
       await prisma.executionStep.update({
         where: { id: activeStepId },
@@ -216,7 +261,8 @@ async function execute(job: Job<ExecutionJob>) {
       where: { id: execution.id },
       data: {
         status: attempt >= maxAttempts ? 'FAILED' : 'QUEUED',
-        error: asJson({ message, attempt, willRetry: attempt < maxAttempts }),
+        error: asJson({ code: timedOut ? 'EXECUTION_TIMEOUT' : 'EXECUTION_FAILED', message, attempt, willRetry: attempt < maxAttempts }),
+        timedOutAt: timedOut ? new Date() : undefined,
         finishedAt: attempt >= maxAttempts ? new Date() : null,
       },
     });

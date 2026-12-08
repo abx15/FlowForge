@@ -7,8 +7,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum PlatformRole {
+  USER
+  SUPERADMIN
+  PLATFORM_ADMIN
+  ANALYST
+  SUPPORT_AGENT
+}
+
 model User {
   id                  String              @id @default(cuid())
+  platformRole        PlatformRole        @default(USER)
   email               String              @unique
   name                String?
   passwordHash        String
@@ -66,12 +75,15 @@ model Workspace {
   name         String
   slug         String                 @unique
   ownerId      String
+  aiMonthlyTokenLimit Int             @default(0)
   owner        User                   @relation("WorkspaceOwner", fields: [ownerId], references: [id])
   createdAt    DateTime               @default(now())
   updatedAt    DateTime               @updatedAt
   memberships  Membership[]
   workflows    Workflow[]
   invitations  WorkspaceInvitation[]
+  credentials  WorkspaceCredential[]
+  aiUsageRecords AIUsageRecord[]
 }
 
 model Membership {
@@ -119,6 +131,8 @@ model Workflow {
   updatedAt   DateTime       @updatedAt
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   versions    WorkflowVersion[]
+  schedules   WorkflowSchedule[]
+  webhooks    WebhookEndpoint[]
   @@index([workspaceId, updatedAt])
 }
 
@@ -151,6 +165,7 @@ model Execution {
   startedAt         DateTime?
   finishedAt        DateTime?
   cancelRequestedAt DateTime?
+  timedOutAt        DateTime?
   attemptCount      Int             @default(0)
   createdAt         DateTime        @default(now())
   workflowVersion   WorkflowVersion @relation(fields: [workflowVersionId], references: [id])
@@ -193,4 +208,109 @@ enum ExecutionStatus {
   SUCCEEDED
   FAILED
   CANCELLED
+}
+
+
+model WorkflowSchedule {
+  id             String                 @id @default(cuid())
+  workflowId     String
+  name           String?
+  cronExpression String
+  timezone       String                 @default("UTC")
+  enabled        Boolean                @default(true)
+  nextRunAt      DateTime
+  lastRunAt      DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  workflow       Workflow               @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  runs           WorkflowScheduleRun[]
+  @@index([enabled, nextRunAt])
+  @@index([workflowId, enabled])
+}
+
+model WorkflowScheduleRun {
+  id          String                  @id @default(cuid())
+  scheduleId  String
+  scheduledFor DateTime
+  status      WorkflowScheduleRunStatus @default(QUEUED)
+  executionId String?                 @unique
+  error       Json?
+  createdAt   DateTime                @default(now())
+  schedule    WorkflowSchedule        @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  @@unique([scheduleId, scheduledFor])
+  @@index([status, createdAt])
+}
+
+enum WorkflowScheduleRunStatus {
+  QUEUED
+  DISPATCHED
+  FAILED
+  SKIPPED
+}
+
+
+model WebhookEndpoint {
+  id                 String             @id @default(cuid())
+  workflowId         String
+  name               String
+  pathTokenHash      String             @unique
+  signingSecretCiphertext String
+  enabled            Boolean            @default(true)
+  lastReceivedAt     DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  workflow           Workflow           @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  deliveries         WebhookDelivery[]
+  @@index([workflowId, enabled])
+}
+
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  endpointId     String
+  idempotencyKey String
+  status         WebhookDeliveryStatus @default(RECEIVED)
+  payload        Json
+  executionId    String?               @unique
+  error          Json?
+  receivedAt     DateTime              @default(now())
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  @@unique([endpointId, idempotencyKey])
+  @@index([status, receivedAt])
+}
+
+enum WebhookDeliveryStatus {
+  RECEIVED
+  DISPATCHED
+  FAILED
+}
+
+
+model WorkspaceCredential {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  name           String
+  provider       String
+  secretCiphertext String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, name])
+  @@index([workspaceId, provider])
+}
+
+
+model AIUsageRecord {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  executionId  String
+  nodeId       String
+  provider     String
+  model        String
+  inputTokens  Int       @default(0)
+  outputTokens Int       @default(0)
+  totalTokens  Int       @default(0)
+  createdAt    DateTime  @default(now())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([executionId, nodeId])
+  @@index([workspaceId, createdAt])
 }

@@ -3,7 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { PrismaService } from '../database/prisma.module';
 
-export type AuthenticatedRequest = Request & { user: { sub: string; email: string; sid?: string } };
+export type AuthenticatedRequest = Request & { user: { sub: string; email: string; sid?: string; platformRole?: string } };
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
   constructor(private readonly jwt: JwtService, private readonly prisma: PrismaService) {}
@@ -16,7 +16,7 @@ export class AccessTokenGuard implements CanActivate {
       if (!payload.sub || !payload.sid) throw new UnauthorizedException('Session is invalid. Please sign in again.');
       const session = await this.prisma.refreshSession.findUnique({
         where: { id: payload.sid },
-        select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { emailVerifiedAt: true } } },
+        select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { emailVerifiedAt: true, platformRole: true } } },
       });
       if (!session || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) {
         throw new UnauthorizedException('Session has expired or been revoked.');
@@ -24,7 +24,7 @@ export class AccessTokenGuard implements CanActivate {
       if (process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && !session.user.emailVerifiedAt) {
         throw new UnauthorizedException('Please verify your email before using FlowForge.');
       }
-      request.user = payload;
+      request.user = { ...payload, platformRole: session.user.platformRole };
       return true;
     } catch (error) {
       if (error instanceof UnauthorizedException) throw error;

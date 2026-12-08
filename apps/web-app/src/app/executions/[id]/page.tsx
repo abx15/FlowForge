@@ -24,6 +24,7 @@ export default function ExecutionDetailPage() {
 
   useEffect(() => {
     let alive = true;
+    let poller: ReturnType<typeof setInterval> | undefined;
     (async () => {
       try {
         const ws = await fetch('/api/proxy/workspaces', { cache: 'no-store' });
@@ -33,15 +34,21 @@ export default function ExecutionDetailPage() {
         const wid = workspaces[0].id;
         if (!alive) return;
         setWorkspaceId(wid);
-        const response = await fetch('/api/proxy/executions/' + params.id, { headers: { 'x-workspace-id': wid }, cache: 'no-store' });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message ?? 'Execution not found.');
-        if (alive) setExecution(data);
+        const loadExecution = async () => {
+          const response = await fetch('/api/proxy/executions/' + params.id, { headers: { 'x-workspace-id': wid }, cache: 'no-store' });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message ?? 'Execution not found.');
+          if (!alive) return;
+          setExecution(data);
+          if (!['QUEUED', 'RUNNING'].includes(data.status) && poller) clearInterval(poller);
+        };
+        await loadExecution();
+        poller = setInterval(() => { void loadExecution().catch((e) => setError(e instanceof Error ? e.message : 'Unable to refresh execution.')); }, 2000);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Unable to load execution.');
       }
     })();
-    return () => { alive = false; };
+    return () => { alive = false; if (poller) clearInterval(poller); };
   }, [params.id, router]);
 
   async function cancel() {
