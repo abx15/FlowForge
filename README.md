@@ -11,9 +11,9 @@ FlowForge connects triggers, logic, integrations, and AI actions in a visual can
 | apps/web-app | User workspace and visual editor | Vercel |
 | apps/admin-panel | Platform administration | Vercel |
 | apps/api | NestJS API, auth, workflow CRUD, webhooks, realtime | Render Web Service |
-| apps/worker | BullMQ consumers and node execution | Render Background Worker |
-| apps/cron | Schedule dispatch and maintenance | Render Cron Job |
-| apps/private-service | Internal-only services when justified | Render Private Service (later) |
+| apps/worker | BullMQ consumers and node execution | Existing Render Free Web Service (development) |
+| apps/cron | Schedule dispatch and maintenance | GitHub Actions schedule while keeping the stack free |
+| apps/private-service | Internal-only services when justified | Not required for the free development stack |
 
 PostgreSQL is the source of truth. Redis is used for queues, locks, rate limits, and short-lived coordination.
 
@@ -38,17 +38,19 @@ PostgreSQL is the source of truth. Redis is used for queues, locks, rate limits,
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Repository foundation and architecture | In progress |
-| 1 | App scaffold, auth, tenancy, database, CI | Planned |
-| 2 | Workflow editor and versioned graph | Planned |
-| 3 | Execution engine, queues, retries, observability | Planned |
+| 0 | Repository foundation and architecture | Core complete |
+| 1 | App scaffold, auth, tenancy, database, CI | Core API complete; admin console and hardening remain |
+| 2 | Typed workflow editor, graph validation, versioning, publish lifecycle | In progress |
+| 3 | Execution engine, queues, retries, step history, cancellation, observability | In progress |
 | 4 | Webhooks, schedules, integrations, credentials | Planned |
 | 5 | AI nodes, templates, collaboration, usage limits | Planned |
-| 6 | Security hardening, load tests, deployment | Planned |
+| 6 | Security hardening, load tests, backups, deployment verification | Planned |
+
+A phase is not complete until its acceptance criteria, automated tests, and security checks pass. A successful deployment alone does not mark a phase complete.
 
 ## Hosting
 
-Deploy apps/web-app and apps/admin-panel as separate Vercel projects with their respective root directories. Deploy API, worker, and cron from this repository on Render.
+The intended frontends are separate Vercel projects. The current zero-cost backend uses Render Free Web Services for the API and worker; scheduled dispatch uses GitHub Actions. Do not create paid Render Cron, Background Worker, or Private Service resources as part of the free development plan.
 
 The Render Blueprint is a deployment specification, not a claim that services are already deployed. Review plans, regions, secrets, and health checks before applying it. Frontends remain on Vercel.
 

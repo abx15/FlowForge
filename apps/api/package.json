@@ -7,7 +7,8 @@
     "start": "nest start --watch",
     "start:prod": "cd ../.. && pnpm --filter @flowforge/database migrate:deploy && node apps/api/dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/modules/workflows/workflow-graph.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -33,6 +34,7 @@
     "@nestjs/testing": "^11.0.0",
     "@types/node": "^22.13.0",
     "typescript": "^5.7.0",
-    "@types/express": "^5.0.0"
+    "@types/express": "^5.0.0",
+    "tsx": "^4.19.2"
   }
 }

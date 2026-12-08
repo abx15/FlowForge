@@ -192,6 +192,11 @@ async function execute(job: Job<ExecutionJob>) {
       activeStepId = undefined;
     }
 
+    const finalState = await prisma.execution.findUnique({ where: { id: execution.id }, select: { cancelRequestedAt: true, status: true } });
+    if (finalState?.cancelRequestedAt || finalState?.status === 'CANCELLED') {
+      await prisma.execution.update({ where: { id: execution.id }, data: { status: 'CANCELLED', finishedAt: new Date() } });
+      return { cancelled: true, processedNodes: ordered.length };
+    }
     const output = { state, logs, processedNodes: ordered.length, attempt };
     await prisma.execution.update({
       where: { id: execution.id },

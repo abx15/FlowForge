@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BadRequestException } from '@nestjs/common';
+import { validateWorkflowGraph } from './workflow-graph';
+
+type TestGraph = { nodes: Array<any>; edges: Array<any> };
+const validGraph = (): TestGraph => ({
+  nodes: [
+    { id: 'trigger', type: 'input', position: { x: 0, y: 0 }, data: { label: 'Manual Trigger', nodeType: 'trigger.manual' } },
+    { id: 'set', type: 'default', position: { x: 0, y: 100 }, data: { label: 'Set value', nodeType: 'data.set', key: 'name', value: 'Arun' } },
+    { id: 'log', type: 'default', position: { x: 0, y: 200 }, data: { label: 'Log', nodeType: 'output.log', message: 'Done' } },
+  ],
+  edges: [
+    { id: 'e1', source: 'trigger', target: 'set' },
+    { id: 'e2', source: 'set', target: 'log' },
+  ],
+});
+
+test('accepts a connected, acyclic workflow graph', () => {
+  assert.equal(validateWorkflowGraph(validGraph()).nodes.length, 3);
+});
+
+test('rejects a graph without a manual trigger', () => {
+  const graph = validGraph();
+  graph.nodes.shift();
+  graph.edges.shift();
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
+
+test('rejects duplicate node IDs', () => {
+  const graph = validGraph();
+  graph.nodes.push({ ...graph.nodes[1] });
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
+
+test('rejects edges that reference missing nodes', () => {
+  const graph = validGraph();
+  graph.edges.push({ source: 'trigger', target: 'missing' });
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
+
+test('rejects cyclic graphs', () => {
+  const graph = validGraph();
+  graph.edges.push({ source: 'log', target: 'set' });
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
+
+test('rejects unsupported node types', () => {
+  const graph = validGraph();
+  graph.nodes[1].data.nodeType = 'code.execute';
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
+
+test('rejects disconnected nodes', () => {
+  const graph = validGraph();
+  graph.nodes.push({ id: 'orphan', type: 'default', data: { nodeType: 'output.log' } });
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
+
+test('requires keys and a supported operator for condition nodes', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = { nodeType: 'logic.condition', operator: 'eval' };
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});
