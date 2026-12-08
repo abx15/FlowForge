@@ -162,10 +162,17 @@ async function execute(job: Job<ExecutionJob>) {
       return { cancelled: true, processedNodes: ordered.length };
     }
     const output = { state, logs, processedNodes: ordered.length, attempt };
-    await prisma.execution.update({
-      where: { id: execution.id },
+    const finalized = await prisma.execution.updateMany({
+      where: { id: execution.id, status: 'RUNNING', cancelRequestedAt: null },
       data: { status: 'SUCCEEDED', output: asJson(output), error: Prisma.DbNull, finishedAt: new Date() },
     });
+    if (!finalized.count) {
+      await prisma.execution.updateMany({
+        where: { id: execution.id, cancelRequestedAt: { not: null }, status: 'RUNNING' },
+        data: { status: 'CANCELLED', finishedAt: new Date() },
+      });
+      return { cancelled: true, processedNodes: ordered.length };
+    }
     return output;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Workflow execution failed.';
