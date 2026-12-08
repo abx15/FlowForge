@@ -66,12 +66,15 @@ model Workspace {
   name         String
   slug         String                 @unique
   ownerId      String
+  aiMonthlyTokenLimit Int             @default(0)
   owner        User                   @relation("WorkspaceOwner", fields: [ownerId], references: [id])
   createdAt    DateTime               @default(now())
   updatedAt    DateTime               @updatedAt
   memberships  Membership[]
   workflows    Workflow[]
   invitations  WorkspaceInvitation[]
+  credentials  WorkspaceCredential[]
+  aiUsageRecords AIUsageRecord[]
 }
 
 model Membership {
@@ -121,8 +124,6 @@ model Workflow {
   versions    WorkflowVersion[]
   schedules   WorkflowSchedule[]
   webhooks    WebhookEndpoint[]
-  credentials WorkspaceCredential[]
-  aiUsageRecords AIUsageRecord[]
   @@index([workspaceId, updatedAt])
 }
 
