@@ -1,1 +1,35 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f7f8;color:#18232b;font-family:Arial,sans-serif}.admin{min-height:100vh;display:grid;grid-template-columns:250px 1fr}.admin aside{background:#17262b;color:#d9e4e3;padding:28px 20px;display:flex;flex-direction:column}.brand{font-size:20px;font-weight:700;display:flex;align-items:center;gap:9px;flex-wrap:wrap}.brand span{background:#54b99a;border-radius:8px;padding:7px 10px;color:#102a25}.brand small{font-size:9px;letter-spacing:1.6px;color:#85a19b;width:100%;padding-left:44px}.admin aside p{font-size:10px;letter-spacing:1.5px;color:#79918c;margin:42px 10px 12px}.admin aside a{padding:12px;border-radius:8px;color:#a8bbb6;font-size:13px}.admin aside a.active{background:#29433e;color:#7de0bd}.admin section{padding:52px 5vw;max-width:1400px;width:100%;margin:auto}.admin header{display:flex;justify-content:space-between;align-items:center}.admin header small{font-size:10px;letter-spacing:1.5px;color:#438e77;font-weight:bold}.admin h1{font-size:34px;margin:12px 0}.admin header p{color:#75838a;font-size:14px}.status{background:#e4f4ec;color:#27805d;padding:9px 12px;border-radius:20px;font-size:10px;font-weight:bold}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:36px 0}.cards article,.panel{background:white;border:1px solid #e4e9eb;border-radius:12px;padding:20px}.cards small,.cards span{display:block;color:#7c898f;font-size:11px}.cards strong{display:block;font-size:30px;margin:16px 0 8px}.panel h2{font-size:17px;margin:0 0 20px}.service{padding:16px 0;border-top:1px solid #edf0f1;display:flex;justify-content:space-between;font-size:13px}.service b{font-size:11px;color:#a17a3c}.panel>p{color:#7c898f;font-size:12px;margin-top:20px}@media(max-width:850px){.admin{grid-template-columns:1fr}.admin aside{display:none}.cards{grid-template-columns:repeat(2,1fr)}.admin section{padding:28px 18px}}
+
+.admin aside button{border:0;background:transparent;text-align:left;padding:12px;border-radius:8px;color:#a8bbb6;font-size:13px;cursor:pointer}
+.admin aside button.active{background:#29433e;color:#7de0bd}
+.admin-sidebar-bottom{margin-top:auto;padding-top:30px;display:grid;gap:7px}
+.admin-sidebar-bottom small{font-size:10px;color:#91aaa3;overflow-wrap:anywhere}
+.admin-sidebar-bottom b{font-size:10px;color:#70d8b5}
+.admin-sidebar-bottom button{margin-top:8px;border:1px solid #47615a}
+.admin-login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.admin-login form{width:min(100%,420px);background:#fff;border:1px solid #e4e9eb;border-radius:16px;padding:30px;box-shadow:0 20px 60px #1b302a0d;display:grid;gap:15px}
+.admin-login .brand{color:#17262b}
+.admin-login form>p{font-size:10px;letter-spacing:1.4px;color:#438e77;font-weight:bold;margin:18px 0 0}
+.admin-login h1{font-size:25px;margin:0 0 6px}
+.admin-login label{display:grid;gap:7px;font-size:12px;font-weight:700}
+.admin-login input{padding:12px;border:1px solid #dfe7e5;border-radius:8px;font:13px Arial}
+.admin-login button{border:0;border-radius:8px;background:#23795e;color:#fff;padding:13px;font-weight:bold;cursor:pointer}
+.admin-login button:disabled{opacity:.6}
+.admin-error{margin:18px 0;padding:12px 14px;border-radius:8px;background:#fff0ef;color:#a63d38;font-size:12px}
+.admin-loading{min-height:100vh;display:grid;place-items:center;color:#63736d;font-size:13px}
+.queue-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.queue-grid article{padding:15px;border:1px solid #e7edeb;border-radius:9px}
+.queue-grid small{display:block;color:#7c898f;font-size:10px}
+.queue-grid b{display:block;font-size:23px;margin-top:7px}
+.table-wrap{width:100%;overflow:auto}
+.admin table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
+.admin th{padding:12px 10px;color:#7a888e;font-size:10px;text-transform:uppercase;letter-spacing:.7px;border-bottom:1px solid #e8edef}
+.admin td{padding:13px 10px;border-bottom:1px solid #edf0f1;white-space:nowrap}
+.admin td b,.admin td small{display:block}
+.admin td small{font-size:10px;color:#849197;margin-top:4px}
+.admin td select{max-width:170px;padding:7px;border:1px solid #dfe7e5;border-radius:7px;font-size:10px}
+.exec-status{display:inline-block;padding:5px 8px;border-radius:20px;background:#eef2ef;color:#68766f;font-size:9px;font-weight:bold}
+.exec-status.succeeded{background:#e7f5ed;color:#24724e}
+.exec-status.failed{background:#fff0ef;color:#b44444}
+.exec-status.running{background:#fff5df;color:#986b1e}
+@media(max-width:850px){.admin aside{display:flex;flex-direction:row;align-items:center;gap:6px;overflow:auto;padding:12px}.admin aside .brand{display:none}.admin aside p,.admin-sidebar-bottom{display:none}.admin aside button{white-space:nowrap}.admin section{padding:24px 16px}.admin header{align-items:flex-start;gap:10px}.admin header h1{font-size:27px}.status{font-size:8px}.queue-grid{grid-template-columns:repeat(3,1fr)}}
