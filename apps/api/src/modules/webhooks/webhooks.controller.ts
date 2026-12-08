@@ -3,7 +3,7 @@ import {
   Post, RawBodyRequest, Req, UseGuards,
 } from '@nestjs/common';
 import { IsString, MaxLength, MinLength } from 'class-validator';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { WebhooksService } from './webhooks.service';
 
@@ -48,11 +48,11 @@ export class WebhookIngressController {
   @Post(':token')
   @HttpCode(202)
   ingest(
+    @Req() request: RawBodyRequest<Request>,
     @Param('token') token: string,
     @Headers('x-flowforge-timestamp') timestamp = '',
     @Headers('x-flowforge-signature') signature = '',
     @Headers('idempotency-key') idempotencyKey = '',
-    @Req() request: RawBodyRequest<Request>,
   ) {
     if (!request.rawBody) throw new BadRequestException('Raw request body is unavailable.');
     return this.webhooks.ingest(token, timestamp, signature, idempotencyKey, request.rawBody);
