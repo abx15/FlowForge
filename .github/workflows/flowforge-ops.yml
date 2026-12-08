@@ -25,3 +25,17 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 3 --retry-delay 5 --max-time 30 \
             https://flowforge-worker-sqzc.onrender.com/health
+
+      - name: Dispatch due workflow schedules
+        if: ${{ secrets.SCHEDULER_SECRET != '' }}
+        env:
+          SCHEDULER_SECRET: ${{ secrets.SCHEDULER_SECRET }}
+        run: |
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 30 \
+            -X POST \
+            -H "Authorization: Bearer ${SCHEDULER_SECRET}" \
+            https://flowforge-api-neon.onrender.com/api/v1/schedules/dispatch
+
+      - name: Report missing scheduler secret
+        if: ${{ secrets.SCHEDULER_SECRET == '' }}
+        run: echo "Schedule dispatch skipped. Configure the SCHEDULER_SECRET repository secret and the matching API environment variable."
