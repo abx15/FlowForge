@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
@@ -22,7 +22,7 @@ export class CredentialsService {
   async create(userId: string, workspaceId: string, input: { name: string; provider: string; secret: string }) {
     await this.workspaces.assertCanManageCredentials(userId, workspaceId);
     const name = input.name.trim();
-    if (name.length < 2) throw new ConflictException('Credential name must contain at least two characters.');
+    if (name.length < 2) throw new BadRequestException('Credential name must contain at least two characters.');
     let secretCiphertext: string;
     try { secretCiphertext = encryptCredentialSecret(input.secret); }
     catch { throw new ServiceUnavailableException('Credential encryption is not configured. Set CREDENTIAL_ENCRYPTION_KEY.'); }
