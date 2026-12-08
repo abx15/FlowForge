@@ -30,6 +30,11 @@ export class WebhooksService {
     const workflow = await this.prisma.workflow.findFirst({ where: { id: workflowId, workspaceId }, select: { id: true, status: true } });
     if (!workflow) throw new NotFoundException('Workflow not found.');
     if (workflow.status !== 'ACTIVE') throw new BadRequestException('Publish the workflow before creating a webhook endpoint.');
+    const configuredBaseUrl = process.env.API_PUBLIC_URL;
+    if (!configuredBaseUrl && process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException('Set API_PUBLIC_URL before creating public webhook endpoints.');
+    }
+    const baseUrl = (configuredBaseUrl ?? 'http://localhost:4000').replace(/\/$/, '');
     const token = randomBytes(32).toString('base64url');
     const signingSecret = randomBytes(32).toString('base64url');
     let signingSecretCiphertext: string;
@@ -44,11 +49,6 @@ export class WebhooksService {
       },
       select: { id: true, name: true, enabled: true, createdAt: true },
     });
-    const configuredBaseUrl = process.env.API_PUBLIC_URL;
-    if (!configuredBaseUrl && process.env.NODE_ENV === 'production') {
-      throw new ServiceUnavailableException('Set API_PUBLIC_URL before creating public webhook endpoints.');
-    }
-    const baseUrl = (configuredBaseUrl ?? 'http://localhost:4000').replace(/\/$/, '');
     return {
       ...endpoint,
       webhookUrl: `${baseUrl}/api/v1/webhooks/${token}`,
