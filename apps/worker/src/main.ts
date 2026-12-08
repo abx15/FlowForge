@@ -77,6 +77,13 @@ async function execute(job: Job<ExecutionJob>) {
         ? { ...(execution.input as Record<string, unknown>) }
         : {};
     const logs: Array<{ nodeId: string; message: string; at: string }> = [];
+    const activeEdges = new Set<number>();
+    const incomingByTarget = new Map<string, Array<{ edge: GraphEdge; index: number }>>();
+    edges.forEach((edge, index) => {
+      const list = incomingByTarget.get(edge.target) ?? [];
+      list.push({ edge, index });
+      incomingByTarget.set(edge.target, list);
+    });
 
     for (const [index, node] of ordered.entries()) {
       const latest = await prisma.execution.findUnique({
@@ -92,7 +99,25 @@ async function execute(job: Job<ExecutionJob>) {
       const nodeType = typeof data.nodeType === 'string'
         ? data.nodeType
         : node.type === 'input' ? 'trigger.manual' : 'output.log';
+      const incomingEdges = incomingByTarget.get(node.id) ?? [];
+      const shouldRun = incomingEdges.length === 0 || incomingEdges.some(({ index: edgeIndex }) => activeEdges.has(edgeIndex));
       const stepInput = { state: { ...state }, config: data };
+      if (!shouldRun) {
+        await prisma.executionStep.upsert({
+          where: { executionId_nodeId_attempt: { executionId: execution.id, nodeId: node.id, attempt } },
+          create: {
+            executionId: execution.id, nodeId: node.id, nodeType, stepOrder: index, attempt,
+            status: 'SKIPPED', input: asJson(stepInput),
+            output: asJson({ reason: 'No active incoming branch.' }), finishedAt: new Date(),
+          },
+          update: {
+            nodeType, stepOrder: index, status: 'SKIPPED', input: asJson(stepInput),
+            output: asJson({ reason: 'No active incoming branch.' }), error: Prisma.DbNull,
+            startedAt: null, finishedAt: new Date(),
+          },
+        });
+        continue;
+      }
       const step = await prisma.executionStep.upsert({
         where: { executionId_nodeId_attempt: { executionId: execution.id, nodeId: node.id, attempt } },
         create: {
@@ -106,6 +131,7 @@ async function execute(job: Job<ExecutionJob>) {
       });
       activeStepId = step.id;
       let stepOutput: unknown = null;
+      let branchResult: boolean | undefined;
 
       if (nodeType === 'trigger.manual') {
         stepOutput = { accepted: true };
@@ -136,6 +162,7 @@ async function execute(job: Job<ExecutionJob>) {
           default: throw new Error(`Condition node ${node.id} uses unsupported operator: ${operator}`);
         }
         state[`condition:${node.id}`] = passed;
+        branchResult = passed;
         stepOutput = { key, operator, passed };
       } else if (nodeType === 'output.log') {
         const message = typeof data.message === 'string'
@@ -150,6 +177,17 @@ async function execute(job: Job<ExecutionJob>) {
       await prisma.executionStep.update({
         where: { id: step.id },
         data: { status: 'SUCCEEDED', output: asJson(stepOutput), finishedAt: new Date() },
+      });
+      edges.forEach((edge, edgeIndex) => {
+        if (edge.source !== node.id) return;
+        if (branchResult !== undefined && edge.sourceHandle) {
+          const handle = edge.sourceHandle.toLowerCase();
+          const isTrueHandle = ['true', 'yes', '1'].includes(handle);
+          const isFalseHandle = ['false', 'no', '0'].includes(handle);
+          if (!isTrueHandle && !isFalseHandle) throw new Error(`Condition node ${node.id} has an unsupported branch handle: ${edge.sourceHandle}`);
+          if ((branchResult && !isTrueHandle) || (!branchResult && !isFalseHandle)) return;
+        }
+        activeEdges.add(edgeIndex);
       });
       activeStepId = undefined;
     }
