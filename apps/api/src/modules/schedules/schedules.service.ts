@@ -118,7 +118,11 @@ export class SchedulesService {
       let nextRunAt: Date;
       try {
         nextRunAt = nextOccurrence(schedule.cronExpression, schedule.timezone, now);
-      } catch (error) {
+      } catch {
+        await this.prisma.workflowSchedule.updateMany({
+          where: { id: schedule.id, enabled: true, nextRunAt: scheduledFor },
+          data: { enabled: false },
+        });
         result.failed += 1;
         continue;
       }
