@@ -19,6 +19,8 @@ type FlowNodeData = {
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
+type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceivedAt?: string | null; createdAt: string; _count?: { deliveries: number } };
+type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
 type SavedWorkflow = {
   id: string;
   name: string;
@@ -60,6 +62,13 @@ export default function WorkflowEditorPage() {
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleRuns, setScheduleRuns] = useState<ScheduleRun[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
+  const [showWebhooks, setShowWebhooks] = useState(false);
+  const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
+  const [webhookName, setWebhookName] = useState('Incoming webhook');
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [newWebhookSecret, setNewWebhookSecret] = useState<{ webhookUrl: string; signingSecret: string } | null>(null);
+  const [webhookDeliveries, setWebhookDeliveries] = useState<WebhookDelivery[]>([]);
+  const [selectedWebhookId, setSelectedWebhookId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
@@ -284,6 +293,66 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  async function toggleWebhooks() {
+    if (!workflow || !workspaceId) return;
+    if (showWebhooks) { setShowWebhooks(false); return; }
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load webhooks.');
+      setWebhooks(data);
+      setShowWebhooks(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load webhooks.');
+    }
+  }
+
+  async function createWebhook() {
+    if (!workflow || !workspaceId || workflow.status !== 'ACTIVE') return;
+    setWebhookBusy(true); setError(''); setNewWebhookSecret(null);
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
+        body: JSON.stringify({ name: webhookName }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not create webhook.');
+      setNewWebhookSecret({ webhookUrl: data.webhookUrl, signingSecret: data.signingSecret });
+      setWebhooks((current) => [{ ...data, _count: { deliveries: 0 } }, ...current]);
+      setMessage('Webhook created. Copy its URL and signing secret now; the secret is shown only once.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create webhook.');
+    } finally { setWebhookBusy(false); }
+  }
+
+  async function disableWebhook(endpointId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks/' + endpointId, {
+        method: 'DELETE', headers: { 'x-workspace-id': workspaceId },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not disable webhook.');
+      setWebhooks((current) => current.map((item) => item.id === endpointId ? { ...item, enabled: false } : item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not disable webhook.');
+    }
+  }
+
+  async function viewWebhookDeliveries(endpointId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks/' + endpointId + '/deliveries', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load webhook deliveries.');
+      setWebhookDeliveries(data);
+      setSelectedWebhookId(endpointId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load webhook deliveries.');
+    }
+  }
+
   async function run() {
     if (!workflow || !workspaceId) return;
     setRunning(true); setMessage(''); setError('');
@@ -324,6 +393,7 @@ export default function WorkflowEditorPage() {
           <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
           <button onClick={toggleHistory} disabled={!workflow}>{showHistory ? 'Hide versions' : 'Version history'}</button>
           <button onClick={toggleSchedules} disabled={!workflow}>{showSchedules ? 'Hide schedules' : 'Schedules'}</button>
+          <button onClick={toggleWebhooks} disabled={!workflow}>{showWebhooks ? 'Hide webhooks' : 'Webhooks'}</button>
           <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
@@ -393,6 +463,31 @@ export default function WorkflowEditorPage() {
               {!scheduleRuns.length && <p className="auth-muted">No dispatch history yet.</p>}
             </div>}
             {!schedules.length && <p className="auth-muted">No schedules configured.</p>}
+          </section>}
+          {showWebhooks && <section className="version-history">
+            <p className="eyebrow">SIGNED WEBHOOKS</p>
+            {workflow?.status !== 'ACTIVE' && <p className="library-note">Publish this workflow before creating a webhook endpoint.</p>}
+            <label>Endpoint name<input value={webhookName} onChange={(e) => setWebhookName(e.target.value)} maxLength={80} /></label>
+            <button onClick={createWebhook} disabled={webhookBusy || workflow?.status !== 'ACTIVE'}>{webhookBusy ? 'Creating…' : '＋ Create webhook'}</button>
+            {newWebhookSecret && <div className="webhook-secret">
+              <b>Copy these credentials now — signing secret is shown once.</b>
+              <small>Webhook URL</small><code>{newWebhookSecret.webhookUrl}</code>
+              <small>Signing secret</small><code>{newWebhookSecret.signingSecret}</code>
+              <button onClick={() => navigator.clipboard.writeText(newWebhookSecret.webhookUrl + '\n' + newWebhookSecret.signingSecret)}>Copy credentials</button>
+            </div>}
+            {webhooks.map((endpoint) => <div key={endpoint.id} className="version-item">
+              <span><b>{endpoint.name}</b><small>{endpoint.enabled ? 'Enabled' : 'Disabled'} · {endpoint._count?.deliveries ?? 0} deliveries</small></span>
+              <button onClick={() => viewWebhookDeliveries(endpoint.id)}>Deliveries</button>
+              {endpoint.enabled && <button onClick={() => disableWebhook(endpoint.id)}>Disable</button>}
+            </div>)}
+            {selectedWebhookId && <div className="version-history">
+              <p className="eyebrow">DELIVERY HISTORY</p>
+              {webhookDeliveries.map((delivery) => <div key={delivery.id} className="version-item">
+                <span><b>{delivery.status}</b><small>{new Date(delivery.receivedAt).toLocaleString()} · {delivery.idempotencyKey}</small></span>
+                {delivery.executionId && <a href={'/executions/' + delivery.executionId}>Execution →</a>}
+              </div>)}
+              {!webhookDeliveries.length && <p className="auth-muted">No webhook deliveries yet.</p>}
+            </div>}
           </section>}
           {showHistory && <section className="version-history">
             <p className="eyebrow">SAVED VERSIONS</p>
