@@ -10,6 +10,10 @@ const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 3);
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 20) {
   throw new Error('WORKER_CONCURRENCY must be an integer between 1 and 20.');
 }
+const executionTimeoutMs = Number(process.env.EXECUTION_TIMEOUT_MS ?? 300_000);
+if (!Number.isInteger(executionTimeoutMs) || executionTimeoutMs < 1_000 || executionTimeoutMs > 3_600_000) {
+  throw new Error('EXECUTION_TIMEOUT_MS must be between 1000 and 3600000.');
+}
 const prisma = new PrismaClient();
 const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true });
 
@@ -18,10 +22,7 @@ const asJson = (value: unknown): Prisma.InputJsonValue =>
 
 async function execute(job: Job<ExecutionJob>) {
   const attempt = job.attemptsMade + 1;
-  const timeoutMs = Number(process.env.EXECUTION_TIMEOUT_MS ?? 300_000);
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 3_600_000) {
-    throw new Error('EXECUTION_TIMEOUT_MS must be between 1000 and 3600000.');
-  }
+  const timeoutMs = executionTimeoutMs;
   const attemptStartedAt = Date.now();
   const execution = await prisma.execution.findUnique({
     where: { id: job.data.executionId },
