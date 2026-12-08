@@ -89,9 +89,11 @@ export class WorkflowsService {
     if (!version) throw new BadRequestException('Save a workflow version before publishing.');
     validateWorkflowGraph(version.graph);
     return this.prisma.$transaction(async (tx) => {
+      const latest = await tx.workflowVersion.findFirst({ where: { workflowId }, orderBy: { version: 'desc' } });
+      if (latest?.id !== version.id) throw new ConflictException('A newer draft exists. Reload before publishing.');
       await tx.workflowVersion.update({ where: { id: version.id }, data: { publishedAt: new Date() } });
       return tx.workflow.update({ where: { id: workflowId }, data: { status: 'ACTIVE' } });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async pause(userId: string, workspaceId: string, workflowId: string) {
@@ -116,6 +118,7 @@ export class WorkflowsService {
       select: { graph: true },
     });
     if (!target) throw new NotFoundException('Workflow version not found.');
+    validateWorkflowGraph(target.graph);
     return this.prisma.$transaction(async (tx) => {
       const latest = await tx.workflowVersion.findFirst({ where: { workflowId }, orderBy: { version: 'desc' } });
       const created = await tx.workflowVersion.create({
