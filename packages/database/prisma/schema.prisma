@@ -150,9 +150,41 @@ model Execution {
   error             Json?
   startedAt         DateTime?
   finishedAt        DateTime?
+  cancelRequestedAt DateTime?
+  attemptCount      Int             @default(0)
   createdAt         DateTime        @default(now())
   workflowVersion   WorkflowVersion @relation(fields: [workflowVersionId], references: [id])
+  steps             ExecutionStep[]
   @@index([status, createdAt])
+}
+
+model ExecutionStep {
+  id          String              @id @default(cuid())
+  executionId String
+  nodeId      String
+  nodeType    String
+  stepOrder   Int
+  attempt     Int                 @default(1)
+  status      ExecutionStepStatus @default(PENDING)
+  input       Json?
+  output      Json?
+  error       Json?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  execution   Execution           @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  @@unique([executionId, nodeId, attempt])
+  @@index([executionId, stepOrder])
+  @@index([status, createdAt])
+}
+
+enum ExecutionStepStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+  CANCELLED
 }
 
 enum ExecutionStatus {
