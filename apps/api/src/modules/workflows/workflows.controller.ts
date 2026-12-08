@@ -16,4 +16,7 @@ export class WorkflowsController {
   @Get(':id') get(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.get(req.user.sub, this.workspaceId(workspaceId), id); }
   @Post(':id/run') run(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string, @Body() body: RunWorkflowDto) { return this.executions.enqueue(req.user.sub, this.workspaceId(workspaceId), id, body.input ?? {}); }
   @Patch(':id') update(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string, @Body() body: UpdateWorkflowDto) { return this.workflows.update(req.user.sub, this.workspaceId(workspaceId), id, body); }
+  @Post(':id/publish') publish(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.publish(req.user.sub, this.workspaceId(workspaceId), id); }
+  @Post(':id/pause') pause(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.pause(req.user.sub, this.workspaceId(workspaceId), id); }
+  @Post(':id/archive') archive(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.archive(req.user.sub, this.workspaceId(workspaceId), id); }
 }
