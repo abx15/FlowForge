@@ -65,6 +65,10 @@ const signature = createHmac('sha256', signingSecret)
 - `GET /api/v1/workflows/:workflowId/webhooks/:endpointId/deliveries`
 - `POST /api/v1/webhooks/:token` (signed public ingress)
 - `GET /api/v1/workflows/:workflowId/schedules`
+- `GET /api/v1/credentials`
+- `POST /api/v1/credentials`
+- `PATCH /api/v1/credentials/:id`
+- `DELETE /api/v1/credentials/:id` (workspace owner/admin only)
 - `POST /api/v1/workflows/:workflowId/schedules`
 - `PATCH /api/v1/workflows/:workflowId/schedules/:scheduleId`
 - `DELETE /api/v1/workflows/:workflowId/schedules/:scheduleId`
