@@ -79,8 +79,8 @@ export default function ExecutionDetailPage() {
           </article>)}
           {execution && !execution.steps.length && <p className="auth-muted">No steps recorded yet.</p>}
         </div>
-        {execution?.error && <><h2 className="execution-section-title">Execution error</h2><pre className="execution-error">{JSON.stringify(execution.error, null, 2)}</pre></>}
-        {execution?.output && <><h2 className="execution-section-title">Final output</h2><pre>{JSON.stringify(execution.output, null, 2)}</pre></>}
+        {execution?.error !== undefined && execution.error !== null && <><h2 className="execution-section-title">Execution error</h2><pre className="execution-error">{JSON.stringify(execution.error, null, 2)}</pre></>}
+        {execution?.output !== undefined && execution.output !== null && <><h2 className="execution-section-title">Final output</h2><pre>{JSON.stringify(execution.output, null, 2)}</pre></>}
       </section>
     </main>
   );
