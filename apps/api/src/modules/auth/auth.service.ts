@@ -166,7 +166,7 @@ export class AuthService {
   }
 
   async me(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, emailVerifiedAt: true, createdAt: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, emailVerifiedAt: true, platformRole: true, createdAt: true } });
     if (!user) throw new UnauthorizedException('Account not found.');
     return { ...user, emailVerified: Boolean(user.emailVerifiedAt) };
   }
@@ -179,7 +179,7 @@ export class AuthService {
   }
 
 
-  private async createSession(user: { id: string; email: string; name: string | null; memberships: Array<{ workspace: { id: string; name: string; slug: string }; role: string }> }, meta: ClientMeta) {
+  private async createSession(user: { id: string; email: string; name: string | null; platformRole: string; memberships: Array<{ workspace: { id: string; name: string; slug: string }; role: string }> }, meta: ClientMeta) {
     const refreshSecret = this.refreshSecret();
     const sessionId = randomUUID();
     const refreshToken = await this.jwt.signAsync({ sub: user.id, sid: sessionId, typ: 'refresh' }, { secret: refreshSecret, expiresIn: '30d' });
@@ -193,7 +193,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({ sub: user.id, email: user.email, sid: sessionId }, { expiresIn: ACCESS_TTL_SECONDS });
     return {
       accessToken, refreshToken, tokenType: 'Bearer', expiresIn: ACCESS_TTL_SECONDS,
-      user: { id: user.id, email: user.email, name: user.name },
+      user: { id: user.id, email: user.email, name: user.name, platformRole: user.platformRole },
       workspaces: user.memberships.map((membership) => ({ ...membership.workspace, role: membership.role })),
       sessionId,
     };
