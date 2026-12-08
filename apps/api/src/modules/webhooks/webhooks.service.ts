@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
@@ -32,16 +32,23 @@ export class WebhooksService {
     if (workflow.status !== 'ACTIVE') throw new BadRequestException('Publish the workflow before creating a webhook endpoint.');
     const token = randomBytes(32).toString('base64url');
     const signingSecret = randomBytes(32).toString('base64url');
+    let signingSecretCiphertext: string;
+    try { signingSecretCiphertext = encryptWebhookSecret(signingSecret); }
+    catch { throw new ServiceUnavailableException('Webhook secret encryption is not configured. Set CREDENTIAL_ENCRYPTION_KEY.'); }
     const endpoint = await this.prisma.webhookEndpoint.create({
       data: {
         workflowId,
         name: name.trim(),
         pathTokenHash: hashWebhookToken(token),
-        signingSecretCiphertext: encryptWebhookSecret(signingSecret),
+        signingSecretCiphertext,
       },
       select: { id: true, name: true, enabled: true, createdAt: true },
     });
-    const baseUrl = (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+    const configuredBaseUrl = process.env.API_PUBLIC_URL;
+    if (!configuredBaseUrl && process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException('Set API_PUBLIC_URL before creating public webhook endpoints.');
+    }
+    const baseUrl = (configuredBaseUrl ?? 'http://localhost:4000').replace(/\/$/, '');
     return {
       ...endpoint,
       webhookUrl: `${baseUrl}/api/v1/webhooks/${token}`,
