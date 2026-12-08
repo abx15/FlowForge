@@ -18,6 +18,7 @@ type FlowNodeData = {
   outputKey?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
+type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
 type SavedWorkflow = {
   id: string;
   name: string;
@@ -57,6 +58,8 @@ export default function WorkflowEditorPage() {
   const [scheduleCron, setScheduleCron] = useState('0 9 * * 1-5');
   const [scheduleTimezone, setScheduleTimezone] = useState('Asia/Kolkata');
   const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [scheduleRuns, setScheduleRuns] = useState<ScheduleRun[]>([]);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
@@ -254,6 +257,19 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  async function viewScheduleRuns(scheduleId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules/' + scheduleId + '/runs', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load schedule history.');
+      setScheduleRuns(data);
+      setSelectedScheduleId(scheduleId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load schedule history.');
+    }
+  }
+
   async function deleteSchedule(scheduleId: string) {
     if (!workflow || !workspaceId) return;
     try {
@@ -364,9 +380,18 @@ export default function WorkflowEditorPage() {
             <p className="library-note">Free scheduler checks every 10 minutes, so a scheduled run may start a few minutes after its cron time.</p>
             {schedules.map((schedule) => <div key={schedule.id} className="version-item">
               <span><b>{schedule.cronExpression}</b><small>{schedule.timezone} · Next {new Date(schedule.nextRunAt).toLocaleString()}</small></span>
+              <button onClick={() => viewScheduleRuns(schedule.id)}>Runs</button>
               <button onClick={() => toggleSchedule(schedule)}>{schedule.enabled ? 'Pause' : 'Enable'}</button>
               <button onClick={() => deleteSchedule(schedule.id)}>Delete</button>
             </div>)}
+            {selectedScheduleId && <div className="version-history">
+              <p className="eyebrow">SCHEDULE RUN HISTORY</p>
+              {scheduleRuns.map((run) => <div key={run.id} className="version-item">
+                <span><b>{new Date(run.scheduledFor).toLocaleString()}</b><small>{run.status}</small></span>
+                {run.executionId && <a href={'/executions/' + run.executionId}>Execution →</a>}
+              </div>)}
+              {!scheduleRuns.length && <p className="auth-muted">No dispatch history yet.</p>}
+            </div>}
             {!schedules.length && <p className="auth-muted">No schedules configured.</p>}
           </section>}
           {showHistory && <section className="version-history">
