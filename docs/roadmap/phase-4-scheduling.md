@@ -11,6 +11,7 @@
 - Failed queue dispatches are recorded against the schedule occurrence.
 - A protected `POST /api/v1/schedules/dispatch` endpoint accepts a bearer `SCHEDULER_SECRET`.
 - GitHub Actions scheduled operations can call the dispatch endpoint every ten minutes, keeping the scheduler within the free-tier architecture.
+- Workflow editor includes a schedule management panel for cron expression, timezone, enable/pause, and delete operations.
 
 ## Required configuration before schedule dispatch can run
 
