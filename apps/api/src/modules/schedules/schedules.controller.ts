@@ -2,6 +2,7 @@ import {
   Body, Controller, Delete, Get, Headers, Patch, Post, Param, Req,
   UnauthorizedException, ServiceUnavailableException, UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { timingSafeEqual } from 'node:crypto';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
@@ -61,6 +62,7 @@ export class ScheduleDispatchController {
   constructor(private readonly schedules: SchedulesService) {}
 
   @Post('dispatch')
+  @Throttle({ default: { limit: 2, ttl: 60_000 } })
   async dispatch(@Headers('authorization') authorization?: string) {
     const expected = process.env.SCHEDULER_SECRET;
     if (!expected) throw new ServiceUnavailableException('Scheduler dispatch is not configured.');
