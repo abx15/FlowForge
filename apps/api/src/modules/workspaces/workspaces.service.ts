@@ -49,6 +49,14 @@ export class WorkspacesService {
     return membership;
   }
 
+  async assertCanManageCredentials(userId: string, workspaceId: string) {
+    const membership = await this.assertMember(userId, workspaceId);
+    if (membership.role !== 'OWNER' && membership.role !== 'ADMIN') {
+      throw new ForbiddenException('Only workspace owners and admins can manage credentials.');
+    }
+    return membership;
+  }
+
   async invite(userId: string, workspaceId: string, emailInput: string, role: Exclude<WorkspaceRole, 'OWNER'>) {
     const actor = await this.assertCanManageMembers(userId, workspaceId);
     if (role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the workspace owner can invite admins.');
