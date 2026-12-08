@@ -1,7 +1,8 @@
 import {
-  Body, Controller, Delete, Get, Headers, IsBoolean, IsOptional, IsString, MaxLength,
-  MinLength, Patch, Post, Param, Req, UnauthorizedException, ServiceUnavailableException, UseGuards,
+  Body, Controller, Delete, Get, Headers, Patch, Post, Param, Req,
+  UnauthorizedException, ServiceUnavailableException, UseGuards,
 } from '@nestjs/common';
+import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { timingSafeEqual } from 'node:crypto';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { SchedulesService } from './schedules.service';
