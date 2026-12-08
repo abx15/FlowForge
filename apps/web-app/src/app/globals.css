@@ -17,3 +17,26 @@
 .version-item b,.version-item small{display:block;font-size:11px}
 .version-item small{font-size:9px;color:var(--muted);margin-top:4px}
 .version-item button{padding:7px 9px;font-size:10px}
+
+.execution-toolbar{display:flex;align-items:center;gap:14px;margin:24px 0}
+.execution-toolbar>a{font-size:12px;color:var(--green);text-decoration:none}
+.execution-list,.step-list{display:grid;gap:10px}
+.execution-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 18px;border:1px solid var(--line);border-radius:11px;background:#fff;text-decoration:none;color:var(--ink)}
+.execution-row b,.execution-row small{display:block}
+.execution-row b{font-size:13px}
+.execution-row small{font-size:10px;color:var(--muted);margin-top:5px}
+.execution-open{font-size:11px;color:var(--green)}
+.execution-status{display:inline-flex;align-items:center;padding:6px 9px;border-radius:30px;background:#eef2ef;color:#5d6b63;font-size:9px;font-weight:800;letter-spacing:.5px}
+.execution-status.succeeded{background:#e7f5ed;color:#24724e}
+.execution-status.failed{background:#fff0ef;color:#b44444}
+.execution-status.running{background:#fff5df;color:#986b1e}
+.execution-status.queued{background:#edf2ff;color:#5268a0}
+.execution-status.cancelled,.execution-status.skipped{background:#f0f0f0;color:#6f7773}
+.execution-section-title{font:700 17px Manrope;margin:30px 0 14px}
+.step-card{background:#fff;border:1px solid var(--line);border-radius:11px;padding:16px}
+.step-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.step-heading b{font-size:12px}
+.step-card>small{display:block;margin-top:6px;color:var(--muted);font-size:10px}
+.step-card pre,.workflow-page pre{white-space:pre-wrap;overflow:auto;background:#f5f8f6;border:1px solid var(--line);border-radius:8px;padding:12px;font:11px/1.6 ui-monospace,monospace}
+.workflow-page pre.execution-error,.execution-error{background:#fff4f2;color:#a33c34}
+@media(max-width:650px){.execution-row{flex-wrap:wrap}.execution-row>span:first-child{width:100%}}
