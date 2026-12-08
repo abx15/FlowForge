@@ -25,7 +25,7 @@ const graphSchema = z.object({
 const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
   typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
 
-const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log']);
+const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate']);
 const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
 export function validateWorkflowGraph(value: unknown) {
@@ -52,6 +52,12 @@ export function validateWorkflowGraph(value: unknown) {
     if (nodeType === 'logic.condition' &&
         (typeof data.operator !== 'string' || !conditionOperators.has(data.operator))) {
       throw new BadRequestException(`Condition node ${node.id} has an unsupported operator.`);
+    }
+    if (nodeType === 'ai.generate') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`AI node ${node.id} requires a credential.`);
+      if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) throw new BadRequestException(`AI node ${node.id} requires a valid model.`);
+      if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) throw new BadRequestException(`AI node ${node.id} requires a prompt under 20,000 characters.`);
+      if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) throw new BadRequestException(`AI node ${node.id} requires an output key.`);
     }
   }
 
