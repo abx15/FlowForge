@@ -8,7 +8,7 @@
     "start:prod": "cd ../.. && pnpm --filter @flowforge/database migrate:deploy && node apps/api/dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/modules/workflows/workflow-graph.spec.ts"
+    "test": "tsx --test src/modules/workflows/workflow-graph.spec.ts src/modules/schedules/schedules.service.spec.ts src/modules/webhooks/webhook-crypto.spec.ts src/modules/credentials/credential-crypto.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -26,7 +26,9 @@
     "class-validator": "^0.14.1",
     "class-transformer": "^0.5.1",
     "bullmq": "^5.40.0",
-    "ioredis": "^5.4.2"
+    "ioredis": "^5.4.2",
+    "cron-parser": "^5.4.0",
+    "@nestjs/throttler": "^6.4.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
