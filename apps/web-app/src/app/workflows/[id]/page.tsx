@@ -16,11 +16,15 @@ type FlowNodeData = {
   operator?: string;
   message?: string;
   outputKey?: string;
+  credentialId?: string;
+  model?: string;
+  prompt?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
 type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceivedAt?: string | null; createdAt: string; _count?: { deliveries: number } };
 type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
+type CredentialOption = { id: string; name: string; provider: string };
 type SavedWorkflow = {
   id: string;
   name: string;
@@ -73,6 +77,7 @@ export default function WorkflowEditorPage() {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
   const [workspaceId, setWorkspaceId] = useState('');
+  const [credentials, setCredentials] = useState<CredentialOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -83,6 +88,10 @@ export default function WorkflowEditorPage() {
   const [newKey, setNewKey] = useState('result');
   const [newValue, setNewValue] = useState('Hello from FlowForge');
   const [newOperator, setNewOperator] = useState('equals');
+  const [newCredentialId, setNewCredentialId] = useState('');
+  const [newModel, setNewModel] = useState('gpt-4o-mini');
+  const [newPrompt, setNewPrompt] = useState('Summarize this information: {{payload}}');
+  const [newOutputKey, setNewOutputKey] = useState('aiResult');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -96,6 +105,12 @@ export default function WorkflowEditorPage() {
         if (!firstWorkspace) throw new Error('No workspace found.');
         if (!alive) return;
         setWorkspaceId(firstWorkspace.id);
+        const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
+        if (credentialsResponse.ok) {
+          const credentialItems: CredentialOption[] = await credentialsResponse.json();
+          setCredentials(credentialItems.filter((item) => item.provider === 'openai'));
+          if (credentialItems.some((item) => item.provider === 'openai')) setNewCredentialId(credentialItems.find((item) => item.provider === 'openai')!.id);
+        }
         const response = await fetch('/api/proxy/workflows/' + params.id, { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (!response.ok) throw new Error('Workflow could not be loaded.');
         const data: SavedWorkflow = await response.json();
@@ -138,6 +153,12 @@ export default function WorkflowEditorPage() {
     if (newNodeType === 'data.set' || newNodeType === 'logic.condition') data.value = newValue;
     if (newNodeType === 'logic.condition') data.operator = newOperator;
     if (newNodeType === 'output.log') data.message = newLabel.trim() || 'Workflow step completed';
+    if (newNodeType === 'ai.generate') {
+      data.credentialId = newCredentialId;
+      data.model = newModel.trim();
+      data.prompt = newPrompt;
+      data.outputKey = newOutputKey.trim();
+    }
     setNodes((current) => [...current, {
       id,
       position: { x: 320 + (current.length % 3) * 80, y: 170 + current.length * 35 },
@@ -409,6 +430,7 @@ export default function WorkflowEditorPage() {
               <option value="data.set">Set value</option>
               <option value="data.get">Get value</option>
               <option value="logic.condition">Condition</option>
+              <option value="ai.generate">AI generation</option>
             </select>
           </label>
           <label>Node label
@@ -422,6 +444,18 @@ export default function WorkflowEditorPage() {
               <input value={newValue} onChange={(e) => setNewValue(e.target.value)} maxLength={500} />
             </label>
           )}
+          {newNodeType === 'ai.generate' && <>
+            <label>OpenAI credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose credential</option>
+                {credentials.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Model<input value={newModel} onChange={(e) => setNewModel(e.target.value)} maxLength={120} /></label>
+            <label>Prompt<textarea value={newPrompt} onChange={(e) => setNewPrompt(e.target.value)} maxLength={20000} rows={5} /></label>
+            <label>Output state key<input value={newOutputKey} onChange={(e) => setNewOutputKey(e.target.value)} maxLength={80} /></label>
+            {!credentials.length && <p className="library-note">Add an OpenAI credential in <a href="/settings/credentials">Credential Vault</a> first.</p>}
+          </>}
           {newNodeType === 'logic.condition' && (
             <label>Operator
               <select value={newOperator} onChange={(e) => setNewOperator(e.target.value)}>
@@ -440,6 +474,12 @@ export default function WorkflowEditorPage() {
             {['data.set', 'logic.condition'].includes(String(selectedNode.data.nodeType)) && <label>Value<input value={String(selectedNode.data.value ?? '')} onChange={(e) => updateSelectedNode({ value: e.target.value })} maxLength={500} /></label>}
             {selectedNode.data.nodeType === 'logic.condition' && <label>Operator<select value={String(selectedNode.data.operator ?? 'equals')} onChange={(e) => updateSelectedNode({ operator: e.target.value })}><option value="exists">Exists</option><option value="equals">Equals</option><option value="not_equals">Not equals</option><option value="contains">Contains</option><option value="greater_than">Greater than</option><option value="less_than">Less than</option></select></label>}
             {selectedNode.data.nodeType === 'output.log' && <label>Message<input value={String(selectedNode.data.message ?? '')} onChange={(e) => updateSelectedNode({ message: e.target.value })} maxLength={500} /></label>}
+            {selectedNode.data.nodeType === 'ai.generate' && <>
+              <label>OpenAI credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose credential</option>{credentials.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Model<input value={String(selectedNode.data.model ?? 'gpt-4o-mini')} onChange={(e) => updateSelectedNode({ model: e.target.value })} maxLength={120} /></label>
+              <label>Prompt<textarea value={String(selectedNode.data.prompt ?? '')} onChange={(e) => updateSelectedNode({ prompt: e.target.value })} maxLength={20000} rows={5} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'aiResult')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
           </section>}
           {showSchedules && <section className="version-history">
             <p className="eyebrow">SCHEDULES</p>
