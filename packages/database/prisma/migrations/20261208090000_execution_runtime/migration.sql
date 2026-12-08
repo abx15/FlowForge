@@ -2,6 +2,12 @@ ALTER TABLE "Execution"
   ADD COLUMN IF NOT EXISTS "cancelRequestedAt" TIMESTAMP(3),
   ADD COLUMN IF NOT EXISTS "attemptCount" INTEGER NOT NULL DEFAULT 0;
 
+DO $ BEGIN
+  CREATE TYPE "ExecutionStepStatus" AS ENUM ('PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED', 'CANCELLED');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $;
+
 CREATE TABLE IF NOT EXISTS "ExecutionStep" (
   "id" TEXT NOT NULL,
   "executionId" TEXT NOT NULL,
@@ -18,12 +24,6 @@ CREATE TABLE IF NOT EXISTS "ExecutionStep" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "ExecutionStep_pkey" PRIMARY KEY ("id")
 );
-
-DO $$ BEGIN
-  CREATE TYPE "ExecutionStepStatus" AS ENUM ('PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED', 'CANCELLED');
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "ExecutionStep_executionId_nodeId_attempt_key"
   ON "ExecutionStep"("executionId", "nodeId", "attempt");
