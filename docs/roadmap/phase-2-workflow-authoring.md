@@ -25,8 +25,6 @@ All routes require an authenticated user and an `X-Workspace-Id` header. The API
 
 ## Acceptance criteria still to complete
 
-- Add an editor inspector to edit the selected node after it has been placed.
-- Add explicit version history and restore/duplicate controls.
-- Add workflow-level optimistic concurrency to prevent two editors overwriting each other's drafts.
-- Add browser tests for graph editing, validation errors, publishing, pause, and archive.
+- Add browser-level tests for graph editing, validation errors, publishing, pause, archive, and version restore.
 - Add a complete workflow list with filters and lifecycle actions.
+- Add a conflict-resolution UI when optimistic version checks reject a stale save.
