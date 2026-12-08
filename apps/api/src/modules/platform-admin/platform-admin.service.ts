@@ -64,8 +64,12 @@ export class PlatformAdminService {
     if (!platformRoles.includes(role as (typeof platformRoles)[number])) {
       throw new BadRequestException('Unsupported platform role.');
     }
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, platformRole: true } });
     if (!user) throw new NotFoundException('User not found.');
+    if (user.platformRole === 'SUPERADMIN' && role !== 'SUPERADMIN') {
+      const superadminCount = await this.prisma.user.count({ where: { platformRole: 'SUPERADMIN' } });
+      if (superadminCount <= 1) throw new BadRequestException('The last SUPERADMIN cannot be demoted.');
+    }
     return this.prisma.user.update({
       where: { id: userId },
       data: { platformRole: role as (typeof platformRoles)[number] },
