@@ -8,7 +8,7 @@
     "start:prod": "cd ../.. && pnpm --filter @flowforge/database migrate:deploy && node apps/api/dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/modules/workflows/workflow-graph.spec.ts src/modules/schedules/schedules.service.spec.ts"
+    "test": "tsx --test src/modules/workflows/workflow-graph.spec.ts src/modules/schedules/schedules.service.spec.ts src/modules/webhooks/webhook-crypto.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
