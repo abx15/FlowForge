@@ -12,6 +12,9 @@
 - A protected `POST /api/v1/schedules/dispatch` endpoint accepts a bearer `SCHEDULER_SECRET`.
 - GitHub Actions scheduled operations can call the dispatch endpoint every ten minutes, keeping the scheduler within the free-tier architecture.
 - Workflow editor includes a schedule management panel for cron expression, timezone, enable/pause, and delete operations.
+- Signed inbound webhook endpoints with AES-256-GCM encrypted signing secrets, HMAC-SHA256 signatures, five-minute timestamp freshness, and idempotency keys.
+- Webhook delivery records and workspace-scoped endpoint/delivery management APIs.
+- Public ingress uses the exact raw request body for signature verification; arbitrary unsigned requests are rejected.
 
 ## Required configuration before schedule dispatch can run
 
@@ -21,8 +24,25 @@ Set the same high-entropy `SCHEDULER_SECRET` value in:
 
 Do not put the secret in source code or commit it. Until both values are configured, the GitHub Actions schedule step intentionally skips dispatch.
 
+## Webhook signature contract
+
+Create a webhook endpoint through the authenticated workflow API. The response returns the webhook URL and signing secret once; store the signing secret securely. The database stores only an encrypted copy of the secret, and list APIs never return it.
+
+For each POST request, send:
+- `X-FlowForge-Timestamp`: Unix timestamp in seconds.
+- `X-FlowForge-Signature`: `sha256=<hex HMAC-SHA256>`.
+- `Idempotency-Key`: unique request key (8–200 characters).
+- JSON request body.
+
+The HMAC input is the UTF-8 timestamp, a literal dot, then the exact raw HTTP request body. Timestamps older/newer than five minutes are rejected. Reusing an idempotency key returns the original delivery rather than creating another execution.
+
 ## API
 
+- `GET /api/v1/workflows/:workflowId/webhooks`
+- `POST /api/v1/workflows/:workflowId/webhooks`
+- `DELETE /api/v1/workflows/:workflowId/webhooks/:endpointId` (disables endpoint)
+- `GET /api/v1/workflows/:workflowId/webhooks/:endpointId/deliveries`
+- `POST /api/v1/webhooks/:token` (signed public ingress)
 - `GET /api/v1/workflows/:workflowId/schedules`
 - `POST /api/v1/workflows/:workflowId/schedules`
 - `PATCH /api/v1/workflows/:workflowId/schedules/:scheduleId`
