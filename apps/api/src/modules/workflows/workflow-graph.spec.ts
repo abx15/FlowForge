@@ -62,3 +62,11 @@ test('requires keys and a supported operator for condition nodes', () => {
   graph.nodes[1].data = { nodeType: 'logic.condition', operator: 'eval' };
   assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
 });
+
+test('requires workspace credential and output mapping for AI nodes', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = { nodeType: 'ai.generate', model: 'gpt-4o-mini', prompt: 'Summarize {{payload}}', outputKey: 'summary' };
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+  graph.nodes[1].data.credentialId = 'credential_123';
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
+});

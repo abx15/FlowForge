@@ -46,6 +46,39 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     return { executionId: execution.id, status: 'QUEUED', workflowVersionId: version.id };
   }
 
+  async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>) {
+    const workflow = await this.prisma.workflow.findFirst({
+      where: { id: workflowId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!workflow) throw new NotFoundException('Active workflow not found.');
+    const version = await this.prisma.workflowVersion.findFirst({
+      where: { workflowId, publishedAt: { not: null } },
+      orderBy: { version: 'desc' },
+      select: { id: true, version: true },
+    });
+    if (!version) throw new NotFoundException('Workflow has no published version.');
+    const execution = await this.prisma.execution.create({
+      data: { workflowVersionId: version.id, input: input as Prisma.InputJsonValue },
+    });
+    try {
+      await this.queue.add('execute-workflow', { executionId: execution.id }, {
+        jobId: execution.id,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 2_000 },
+        removeOnComplete: 500,
+        removeOnFail: 1_000,
+      });
+    } catch (error) {
+      await this.prisma.execution.update({
+        where: { id: execution.id },
+        data: { status: 'FAILED', error: { message: 'Unable to enqueue triggered execution.' }, finishedAt: new Date() },
+      });
+      throw error;
+    }
+    return { executionId: execution.id, workflowVersionId: version.id, version: version.version };
+  }
+
   async cancel(userId: string, workspaceId: string, executionId: string) {
     await this.workspaces.assertCanEdit(userId, workspaceId);
     const execution = await this.prisma.execution.findFirst({
