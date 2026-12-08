@@ -1,14 +1,14 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, IsString,
-  MaxLength, MinLength, Param, Post, RawBodyRequest, Req, UseGuards,
+  BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param,
+  Post, RawBodyRequest, Req, UseGuards,
 } from '@nestjs/common';
-import { IsString as IsClassString, MaxLength as IsClassMaxLength, MinLength as IsClassMinLength } from 'class-validator';
+import { IsString, MaxLength, MinLength } from 'class-validator';
 import { Request } from 'express';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { WebhooksService } from './webhooks.service';
 
 class CreateWebhookDto {
-  @IsClassString() @IsClassMinLength(2) @IsClassMaxLength(80) name!: string;
+  @IsString() @MinLength(2) @MaxLength(80) name!: string;
 }
 
 @Controller('workflows/:workflowId/webhooks')
