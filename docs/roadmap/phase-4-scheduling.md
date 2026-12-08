@@ -39,6 +39,22 @@ For each POST request, send:
 
 The HMAC input is the UTF-8 timestamp, a literal dot, then the exact raw HTTP request body. Timestamps older/newer than five minutes are rejected. Reusing an idempotency key returns the original delivery rather than creating another execution.
 
+Node.js signing example:
+
+```ts
+import { createHmac } from 'node:crypto';
+
+const timestamp = String(Math.floor(Date.now() / 1000));
+const rawBody = Buffer.from(JSON.stringify({ event: 'order.created', orderId: 'ord_123' }));
+const signature = createHmac('sha256', signingSecret)
+  .update(timestamp).update('.').update(rawBody).digest('hex');
+
+// Send rawBody unchanged with:
+// X-FlowForge-Timestamp: timestamp
+// X-FlowForge-Signature: sha256=signature
+// Idempotency-Key: a unique request ID
+```
+
 ## API
 
 - `GET /api/v1/workflows/:workflowId/webhooks`
