@@ -40,3 +40,9 @@
 .step-card pre,.workflow-page pre{white-space:pre-wrap;overflow:auto;background:#f5f8f6;border:1px solid var(--line);border-radius:8px;padding:12px;font:11px/1.6 ui-monospace,monospace}
 .workflow-page pre.execution-error,.execution-error{background:#fff4f2;color:#a33c34}
 @media(max-width:650px){.execution-row{flex-wrap:wrap}.execution-row>span:first-child{width:100%}}
+
+.webhook-secret{display:grid;gap:7px;margin-top:14px;padding:12px;border:1px solid #e3c68d;border-radius:9px;background:#fffaf0}
+.webhook-secret b{font-size:10px;color:#8b5d17}
+.webhook-secret small{font-size:9px;color:var(--muted)}
+.webhook-secret code{display:block;overflow-wrap:anywhere;padding:8px;border-radius:6px;background:#fff;font-size:10px;color:var(--ink)}
+.version-item a{font-size:10px;color:var(--green);text-decoration:none}

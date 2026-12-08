@@ -17,6 +17,10 @@ type FlowNodeData = {
   message?: string;
   outputKey?: string;
 };
+type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
+type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
+type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceivedAt?: string | null; createdAt: string; _count?: { deliveries: number } };
+type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
 type SavedWorkflow = {
   id: string;
   name: string;
@@ -51,6 +55,20 @@ export default function WorkflowEditorPage() {
   const [workflow, setWorkflow] = useState<SavedWorkflow | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; version: number; publishedAt?: string | null; createdAt: string }>>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [showSchedules, setShowSchedules] = useState(false);
+  const [schedules, setSchedules] = useState<WorkflowSchedule[]>([]);
+  const [scheduleCron, setScheduleCron] = useState('0 9 * * 1-5');
+  const [scheduleTimezone, setScheduleTimezone] = useState('Asia/Kolkata');
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [scheduleRuns, setScheduleRuns] = useState<ScheduleRun[]>([]);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
+  const [showWebhooks, setShowWebhooks] = useState(false);
+  const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
+  const [webhookName, setWebhookName] = useState('Incoming webhook');
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [newWebhookSecret, setNewWebhookSecret] = useState<{ webhookUrl: string; signingSecret: string } | null>(null);
+  const [webhookDeliveries, setWebhookDeliveries] = useState<WebhookDelivery[]>([]);
+  const [selectedWebhookId, setSelectedWebhookId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
@@ -200,6 +218,141 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  async function toggleSchedules() {
+    if (!workflow || !workspaceId) return;
+    if (showSchedules) { setShowSchedules(false); return; }
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load schedules.');
+      setSchedules(data);
+      setShowSchedules(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load schedules.');
+    }
+  }
+
+  async function createSchedule() {
+    if (!workflow || !workspaceId || workflow.status !== 'ACTIVE') return;
+    setScheduleBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
+        body: JSON.stringify({ cronExpression: scheduleCron, timezone: scheduleTimezone }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not create schedule.');
+      setSchedules((current) => [data, ...current]);
+      setMessage('Schedule created.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create schedule.');
+    } finally { setScheduleBusy(false); }
+  }
+
+  async function toggleSchedule(schedule: WorkflowSchedule) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules/' + schedule.id, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
+        body: JSON.stringify({ enabled: !schedule.enabled }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not update schedule.');
+      setSchedules((current) => current.map((item) => item.id === schedule.id ? data : item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update schedule.');
+    }
+  }
+
+  async function viewScheduleRuns(scheduleId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules/' + scheduleId + '/runs', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load schedule history.');
+      setScheduleRuns(data);
+      setSelectedScheduleId(scheduleId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load schedule history.');
+    }
+  }
+
+  async function deleteSchedule(scheduleId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/schedules/' + scheduleId, {
+        method: 'DELETE', headers: { 'x-workspace-id': workspaceId },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not delete schedule.');
+      setSchedules((current) => current.filter((item) => item.id !== scheduleId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete schedule.');
+    }
+  }
+
+  async function toggleWebhooks() {
+    if (!workflow || !workspaceId) return;
+    if (showWebhooks) { setShowWebhooks(false); return; }
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load webhooks.');
+      setWebhooks(data);
+      setShowWebhooks(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load webhooks.');
+    }
+  }
+
+  async function createWebhook() {
+    if (!workflow || !workspaceId || workflow.status !== 'ACTIVE') return;
+    setWebhookBusy(true); setError(''); setNewWebhookSecret(null);
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
+        body: JSON.stringify({ name: webhookName }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not create webhook.');
+      setNewWebhookSecret({ webhookUrl: data.webhookUrl, signingSecret: data.signingSecret });
+      setWebhooks((current) => [{ ...data, _count: { deliveries: 0 } }, ...current]);
+      setMessage('Webhook created. Copy its URL and signing secret now; the secret is shown only once.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create webhook.');
+    } finally { setWebhookBusy(false); }
+  }
+
+  async function disableWebhook(endpointId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks/' + endpointId, {
+        method: 'DELETE', headers: { 'x-workspace-id': workspaceId },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not disable webhook.');
+      setWebhooks((current) => current.map((item) => item.id === endpointId ? { ...item, enabled: false } : item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not disable webhook.');
+    }
+  }
+
+  async function viewWebhookDeliveries(endpointId: string) {
+    if (!workflow || !workspaceId) return;
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/webhooks/' + endpointId + '/deliveries', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load webhook deliveries.');
+      setWebhookDeliveries(data);
+      setSelectedWebhookId(endpointId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load webhook deliveries.');
+    }
+  }
+
   async function run() {
     if (!workflow || !workspaceId) return;
     setRunning(true); setMessage(''); setError('');
@@ -239,6 +392,8 @@ export default function WorkflowEditorPage() {
           <button className="run-button" onClick={run} disabled={running || !workflow}>{running ? 'Running…' : '▶ Test run'}</button>
           <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
           <button onClick={toggleHistory} disabled={!workflow}>{showHistory ? 'Hide versions' : 'Version history'}</button>
+          <button onClick={toggleSchedules} disabled={!workflow}>{showSchedules ? 'Hide schedules' : 'Schedules'}</button>
+          <button onClick={toggleWebhooks} disabled={!workflow}>{showWebhooks ? 'Hide webhooks' : 'Webhooks'}</button>
           <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
@@ -285,6 +440,54 @@ export default function WorkflowEditorPage() {
             {['data.set', 'logic.condition'].includes(String(selectedNode.data.nodeType)) && <label>Value<input value={String(selectedNode.data.value ?? '')} onChange={(e) => updateSelectedNode({ value: e.target.value })} maxLength={500} /></label>}
             {selectedNode.data.nodeType === 'logic.condition' && <label>Operator<select value={String(selectedNode.data.operator ?? 'equals')} onChange={(e) => updateSelectedNode({ operator: e.target.value })}><option value="exists">Exists</option><option value="equals">Equals</option><option value="not_equals">Not equals</option><option value="contains">Contains</option><option value="greater_than">Greater than</option><option value="less_than">Less than</option></select></label>}
             {selectedNode.data.nodeType === 'output.log' && <label>Message<input value={String(selectedNode.data.message ?? '')} onChange={(e) => updateSelectedNode({ message: e.target.value })} maxLength={500} /></label>}
+          </section>}
+          {showSchedules && <section className="version-history">
+            <p className="eyebrow">SCHEDULES</p>
+            {workflow?.status !== 'ACTIVE' && <p className="library-note">Publish this workflow before adding a schedule.</p>}
+            <label>Cron expression<input value={scheduleCron} onChange={(e) => setScheduleCron(e.target.value)} placeholder="0 9 * * 1-5" /></label>
+            <label>Timezone<input value={scheduleTimezone} onChange={(e) => setScheduleTimezone(e.target.value)} placeholder="Asia/Kolkata" /></label>
+            <button onClick={createSchedule} disabled={scheduleBusy || workflow?.status !== 'ACTIVE'}>{scheduleBusy ? 'Adding…' : '＋ Add schedule'}</button>
+            <p className="library-note">Free scheduler checks every 10 minutes, so a scheduled run may start a few minutes after its cron time.</p>
+            {schedules.map((schedule) => <div key={schedule.id} className="version-item">
+              <span><b>{schedule.cronExpression}</b><small>{schedule.timezone} · Next {new Date(schedule.nextRunAt).toLocaleString()}</small></span>
+              <button onClick={() => viewScheduleRuns(schedule.id)}>Runs</button>
+              <button onClick={() => toggleSchedule(schedule)}>{schedule.enabled ? 'Pause' : 'Enable'}</button>
+              <button onClick={() => deleteSchedule(schedule.id)}>Delete</button>
+            </div>)}
+            {selectedScheduleId && <div className="version-history">
+              <p className="eyebrow">SCHEDULE RUN HISTORY</p>
+              {scheduleRuns.map((run) => <div key={run.id} className="version-item">
+                <span><b>{new Date(run.scheduledFor).toLocaleString()}</b><small>{run.status}</small></span>
+                {run.executionId && <a href={'/executions/' + run.executionId}>Execution →</a>}
+              </div>)}
+              {!scheduleRuns.length && <p className="auth-muted">No dispatch history yet.</p>}
+            </div>}
+            {!schedules.length && <p className="auth-muted">No schedules configured.</p>}
+          </section>}
+          {showWebhooks && <section className="version-history">
+            <p className="eyebrow">SIGNED WEBHOOKS</p>
+            {workflow?.status !== 'ACTIVE' && <p className="library-note">Publish this workflow before creating a webhook endpoint.</p>}
+            <label>Endpoint name<input value={webhookName} onChange={(e) => setWebhookName(e.target.value)} maxLength={80} /></label>
+            <button onClick={createWebhook} disabled={webhookBusy || workflow?.status !== 'ACTIVE'}>{webhookBusy ? 'Creating…' : '＋ Create webhook'}</button>
+            {newWebhookSecret && <div className="webhook-secret">
+              <b>Copy these credentials now — signing secret is shown once.</b>
+              <small>Webhook URL</small><code>{newWebhookSecret.webhookUrl}</code>
+              <small>Signing secret</small><code>{newWebhookSecret.signingSecret}</code>
+              <button onClick={() => navigator.clipboard.writeText(newWebhookSecret.webhookUrl + '\n' + newWebhookSecret.signingSecret)}>Copy credentials</button>
+            </div>}
+            {webhooks.map((endpoint) => <div key={endpoint.id} className="version-item">
+              <span><b>{endpoint.name}</b><small>{endpoint.enabled ? 'Enabled' : 'Disabled'} · {endpoint._count?.deliveries ?? 0} deliveries</small></span>
+              <button onClick={() => viewWebhookDeliveries(endpoint.id)}>Deliveries</button>
+              {endpoint.enabled && <button onClick={() => disableWebhook(endpoint.id)}>Disable</button>}
+            </div>)}
+            {selectedWebhookId && <div className="version-history">
+              <p className="eyebrow">DELIVERY HISTORY</p>
+              {webhookDeliveries.map((delivery) => <div key={delivery.id} className="version-item">
+                <span><b>{delivery.status}</b><small>{new Date(delivery.receivedAt).toLocaleString()} · {delivery.idempotencyKey}</small></span>
+                {delivery.executionId && <a href={'/executions/' + delivery.executionId}>Execution →</a>}
+              </div>)}
+              {!webhookDeliveries.length && <p className="auth-muted">No webhook deliveries yet.</p>}
+            </div>}
           </section>}
           {showHistory && <section className="version-history">
             <p className="eyebrow">SAVED VERSIONS</p>

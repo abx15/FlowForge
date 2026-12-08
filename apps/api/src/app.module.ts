@@ -5,6 +5,8 @@ import { AuthModule } from './modules/auth/auth.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 import { WorkflowsModule } from './modules/workflows/workflows.module';
 import { ExecutionsModule } from './modules/workflows/executions.module';
+import { SchedulesModule } from './modules/schedules/schedules.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), HealthModule, AuthModule, WorkspacesModule, WorkflowsModule, ExecutionsModule] })
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), HealthModule, AuthModule, WorkspacesModule, WorkflowsModule, ExecutionsModule, SchedulesModule, WebhooksModule] })
 export class AppModule {}
