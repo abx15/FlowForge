@@ -16,6 +16,8 @@
 - Signed inbound webhook endpoints with AES-256-GCM encrypted signing secrets, HMAC-SHA256 signatures, five-minute timestamp freshness, and idempotency keys.
 - Webhook delivery records and workspace-scoped endpoint/delivery management APIs.
 - Public ingress uses the exact raw request body for signature verification; arbitrary unsigned requests are rejected.
+- Workspace credential vault with AES-256-GCM encrypted API secrets, owner/admin-only CRUD, masked list responses, and secret rotation without a read-back endpoint.
+- Credential vault UI supports adding, rotating, and deleting provider credentials.
 
 ## Required configuration before schedule dispatch can run
 
@@ -23,7 +25,7 @@ Set the same high-entropy `SCHEDULER_SECRET` value in:
 1. Render API environment variable `SCHEDULER_SECRET`.
 2. GitHub repository Actions secret `SCHEDULER_SECRET`.
 
-For webhook endpoint creation, configure `API_PUBLIC_URL` to the public API origin and keep `CREDENTIAL_ENCRYPTION_KEY` available to the API. The signing secret is encrypted at rest and shown to the user only once.
+For webhook endpoint creation and the credential vault, configure `API_PUBLIC_URL` to the public API origin and keep `CREDENTIAL_ENCRYPTION_KEY` available to the API. Webhook signing secrets and provider credentials are encrypted at rest and never returned by list APIs.
 
 Do not put secrets in source code or commit them. Until both scheduler-secret values are configured, the GitHub Actions schedule step intentionally skips dispatch.
 
