@@ -53,6 +53,7 @@ export default function WorkflowEditorPage() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
   const [workspaceId, setWorkspaceId] = useState('');
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [message, setMessage] = useState('');
   const [running, setRunning] = useState(false);
@@ -89,8 +90,17 @@ export default function WorkflowEditorPage() {
     return () => { alive = false; };
   }, [params.id, router, setEdges, setNodes]);
 
+  const handleNodesChange = useCallback((changes: Parameters<typeof onNodesChange>[0]) => {
+    onNodesChange(changes);
+    setDirty(true);
+  }, [onNodesChange]);
+  const handleEdgesChange = useCallback((changes: Parameters<typeof onEdgesChange>[0]) => {
+    onEdgesChange(changes);
+    setDirty(true);
+  }, [onEdgesChange]);
   const onConnect = useCallback((connection: Connection) => {
     setEdges((current) => addEdge({ ...connection, animated: true }, current));
+    setDirty(true);
   }, [setEdges]);
 
   function addAction() {
@@ -106,6 +116,7 @@ export default function WorkflowEditorPage() {
       data,
       type: newNodeType === 'logic.condition' ? 'condition' : 'default',
     }]);
+    setDirty(true);
   }
 
   async function save() {
@@ -120,6 +131,7 @@ export default function WorkflowEditorPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? 'Save failed.');
       setWorkflow((current) => current ? { ...current, status: 'DRAFT' } : current);
+      setDirty(false);
       setMessage('New draft version saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save workflow.');
@@ -128,6 +140,7 @@ export default function WorkflowEditorPage() {
 
   async function publish() {
     if (!workflow || !workspaceId) return;
+    if (dirty) { setError('Save your draft before publishing.'); return; }
     setPublishing(true); setMessage(''); setError('');
     try {
       const response = await fetch('/api/proxy/workflows/' + workflow.id + '/publish', {
@@ -180,7 +193,7 @@ export default function WorkflowEditorPage() {
           <a href="/workflows">All workflows</a>
           <button className="run-button" onClick={run} disabled={running || !workflow}>{running ? 'Running…' : '▶ Test run'}</button>
           <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
-          <button onClick={publish} disabled={publishing || saving || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
+          <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
       {error && <p className="auth-error editor-alert">{error}</p>}
@@ -226,8 +239,8 @@ export default function WorkflowEditorPage() {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
+            onNodesChange={handleNodesChange}
+            onEdgesChange={handleEdgesChange}
             onConnect={onConnect}
             fitView
             deleteKeyCode={['Backspace', 'Delete']}
