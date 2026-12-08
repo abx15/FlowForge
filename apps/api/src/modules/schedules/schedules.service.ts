@@ -7,7 +7,7 @@ import { WorkflowExecutionService } from '../workflows/execution.service';
 
 type ScheduleInput = { name?: string; cronExpression: string; timezone?: string; enabled?: boolean };
 
-function nextOccurrence(expression: string, timezone: string, from: Date) {
+export function nextOccurrence(expression: string, timezone: string, from: Date) {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone });
     return CronExpressionParser.parse(expression, { currentDate: from, tz: timezone }).next().toDate();
