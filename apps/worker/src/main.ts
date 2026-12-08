@@ -18,6 +18,11 @@ const asJson = (value: unknown): Prisma.InputJsonValue =>
 
 async function execute(job: Job<ExecutionJob>) {
   const attempt = job.attemptsMade + 1;
+  const timeoutMs = Number(process.env.EXECUTION_TIMEOUT_MS ?? 300_000);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 3_600_000) {
+    throw new Error('EXECUTION_TIMEOUT_MS must be between 1000 and 3600000.');
+  }
+  const attemptStartedAt = Date.now();
   const execution = await prisma.execution.findUnique({
     where: { id: job.data.executionId },
     include: { workflowVersion: true },
@@ -52,6 +57,10 @@ async function execute(job: Job<ExecutionJob>) {
     });
 
     for (const [index, node] of ordered.entries()) {
+      if (Date.now() - attemptStartedAt > timeoutMs) {
+        const timeoutError = new Error(`EXECUTION_TIMEOUT: Workflow exceeded ${timeoutMs}ms.`);
+        throw timeoutError;
+      }
       const latest = await prisma.execution.findUnique({
         where: { id: execution.id },
         select: { cancelRequestedAt: true, status: true },
@@ -158,6 +167,7 @@ async function execute(job: Job<ExecutionJob>) {
     return output;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Workflow execution failed.';
+    const timedOut = message.startsWith('EXECUTION_TIMEOUT:');
     if (activeStepId) {
       await prisma.executionStep.update({
         where: { id: activeStepId },
@@ -169,7 +179,8 @@ async function execute(job: Job<ExecutionJob>) {
       where: { id: execution.id },
       data: {
         status: attempt >= maxAttempts ? 'FAILED' : 'QUEUED',
-        error: asJson({ message, attempt, willRetry: attempt < maxAttempts }),
+        error: asJson({ code: timedOut ? 'EXECUTION_TIMEOUT' : 'EXECUTION_FAILED', message, attempt, willRetry: attempt < maxAttempts }),
+        timedOutAt: timedOut ? new Date() : undefined,
         finishedAt: attempt >= maxAttempts ? new Date() : null,
       },
     });
