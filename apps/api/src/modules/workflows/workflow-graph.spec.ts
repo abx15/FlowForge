@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { BadRequestException } from '@nestjs/common';
 import { validateWorkflowGraph } from './workflow-graph';
 
-const validGraph = (): any => ({
+type TestGraph = { nodes: Array<any>; edges: Array<any> };
+const validGraph = (): TestGraph => ({
   nodes: [
     { id: 'trigger', type: 'input', position: { x: 0, y: 0 }, data: { label: 'Manual Trigger', nodeType: 'trigger.manual' } },
     { id: 'set', type: 'default', position: { x: 0, y: 100 }, data: { label: 'Set value', nodeType: 'data.set', key: 'name', value: 'Arun' } },
