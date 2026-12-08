@@ -32,4 +32,5 @@ jobs:
       - run: pnpm --filter @flowforge/database generate
       - name: Apply and validate database migrations
         run: pnpm --filter @flowforge/database migrate:deploy
+      - run: pnpm test
       - run: pnpm build
