@@ -454,6 +454,7 @@ export default function WorkflowEditorPage() {
             <label>Model<input value={newModel} onChange={(e) => setNewModel(e.target.value)} maxLength={120} /></label>
             <label>Prompt<textarea value={newPrompt} onChange={(e) => setNewPrompt(e.target.value)} maxLength={20000} rows={5} /></label>
             <label>Output state key<input value={newOutputKey} onChange={(e) => setNewOutputKey(e.target.value)} maxLength={80} /></label>
+            <p className="library-note">OpenAI model usage is billed separately by your provider account.</p>
             {!credentials.length && <p className="library-note">Add an OpenAI credential in <a href="/settings/credentials">Credential Vault</a> first.</p>}
           </>}
           {newNodeType === 'logic.condition' && (
@@ -479,6 +480,7 @@ export default function WorkflowEditorPage() {
               <label>Model<input value={String(selectedNode.data.model ?? 'gpt-4o-mini')} onChange={(e) => updateSelectedNode({ model: e.target.value })} maxLength={120} /></label>
               <label>Prompt<textarea value={String(selectedNode.data.prompt ?? '')} onChange={(e) => updateSelectedNode({ prompt: e.target.value })} maxLength={20000} rows={5} /></label>
               <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'aiResult')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+              <p className="library-note">OpenAI model usage is billed separately by your provider account.</p>
             </>}
           </section>}
           {showSchedules && <section className="version-history">
