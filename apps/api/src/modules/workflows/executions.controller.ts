@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Headers, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Headers, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
@@ -55,10 +55,7 @@ export class ExecutionsController {
       where: { id, workflowVersion: { workflow: { workspaceId } } },
       include: { steps: { orderBy: { stepOrder: 'asc' } }, workflowVersion: { select: { version: true, workflow: { select: { id: true, name: true } } } } },
     });
-    if (!execution) {
-      const { NotFoundException } = await import('@nestjs/common');
-      throw new NotFoundException('Execution not found.');
-    }
+    if (!execution) throw new NotFoundException('Execution not found.');
     return execution;
   }
 
