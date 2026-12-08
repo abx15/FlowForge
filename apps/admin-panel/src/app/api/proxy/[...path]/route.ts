@@ -21,7 +21,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   let accessToken = request.cookies.get('flowforge_admin_access')?.value;
   const refreshToken = request.cookies.get('flowforge_admin_refresh')?.value;
   let upstream: Response;
-  if (accessToken) upstream = await send(accessToken);
+  if (accessToken) upstream = await send(tokens.accessToken);
   else upstream = new Response(JSON.stringify({ message: 'Not authenticated.' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
   let rotated: { accessToken: string; refreshToken: string } | null = null;
