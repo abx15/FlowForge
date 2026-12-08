@@ -12,6 +12,7 @@
 - Workspace AI usage ledger records input/output/total tokens by execution and node.
 - Workspace owners/admins can set a monthly token budget; the worker estimates prompt plus max output tokens before issuing a provider request.
 - Workspace usage dashboard shows month-to-date token totals and remaining budget.
+- Built-in workflow starter templates: Hello World, Condition Router, and AI Summary; the AI template requires a workspace OpenAI credential.
 
 ## API
 
@@ -27,7 +28,7 @@
 ## Remaining Phase 5 work
 
 - Add provider cost estimation and concurrency-safe token reservations for strict budget enforcement.
-- Add templates and reusable prompt assets.
+- Add reusable prompt assets and workspace-customizable template publishing.
 - Add more AI providers through explicit provider adapters.
 - Add multi-step agent nodes with bounded tool permissions.
 - Add collaboration/presence and shared editor conflict handling.
