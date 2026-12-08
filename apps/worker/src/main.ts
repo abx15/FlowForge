@@ -159,6 +159,24 @@ async function execute(job: Job<ExecutionJob>) {
           const value = state[key];
           return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value);
         });
+        const monthStart = new Date();
+        monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
+        const usageKey = { executionId_nodeId: { executionId: execution.id, nodeId: node.id } };
+        const [workspaceBudget, usageTotal, previousUsage] = await Promise.all([
+          prisma.workspace.findUnique({ where: { id: execution.workflowVersion.workflow.workspaceId }, select: { aiMonthlyTokenLimit: true } }),
+          prisma.aIUsageRecord.aggregate({
+            where: { workspaceId: execution.workflowVersion.workflow.workspaceId, createdAt: { gte: monthStart } },
+            _sum: { totalTokens: true },
+          }),
+          prisma.aIUsageRecord.findUnique({ where: usageKey, select: { totalTokens: true } }),
+        ]);
+        const tokenLimit = workspaceBudget?.aiMonthlyTokenLimit ?? 0;
+        const usedTokens = Math.max(0, (usageTotal._sum.totalTokens ?? 0) - (previousUsage?.totalTokens ?? 0));
+        const estimatedInputTokens = Math.ceil(prompt.length / 4);
+        const maxOutputTokens = 1000;
+        if (tokenLimit > 0 && usedTokens + estimatedInputTokens + maxOutputTokens > tokenLimit) {
+          throw new Error(`AI_MONTHLY_TOKEN_LIMIT: Workspace monthly token budget of ${tokenLimit} would be exceeded.`);
+        }
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -166,7 +184,7 @@ async function execute(job: Job<ExecutionJob>) {
             'content-type': 'application/json',
             'Idempotency-Key': `flowforge-${execution.id}-${node.id}`,
           },
-          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2 }),
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: maxOutputTokens }),
           signal: AbortSignal.timeout(30_000),
         });
         const responseText = await response.text();
@@ -178,8 +196,20 @@ async function execute(job: Job<ExecutionJob>) {
         }
         const generatedText = result?.choices?.[0]?.message?.content;
         if (typeof generatedText !== 'string') throw new Error('AI provider response did not contain generated text.');
+        const inputTokens = Number(result?.usage?.prompt_tokens ?? estimatedInputTokens);
+        const outputTokens = Number(result?.usage?.completion_tokens ?? 0);
+        const totalTokens = Number(result?.usage?.total_tokens ?? inputTokens + outputTokens);
+        await prisma.aIUsageRecord.upsert({
+          where: usageKey,
+          create: {
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            executionId: execution.id, nodeId: node.id, provider: 'openai', model,
+            inputTokens, outputTokens, totalTokens,
+          },
+          update: { inputTokens, outputTokens, totalTokens, model },
+        });
         state[outputKey] = generatedText;
-        stepOutput = { outputKey, model, text: generatedText, usage: result.usage ?? null };
+        stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
       } else {
         throw new Error(`Unsupported node type: ${nodeType}`);
       }
