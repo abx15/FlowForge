@@ -43,6 +43,7 @@ export class CredentialsService {
     await this.workspaces.assertCanManageCredentials(userId, workspaceId);
     const current = await this.prisma.workspaceCredential.findFirst({ where: { id: credentialId, workspaceId }, select: { id: true } });
     if (!current) throw new NotFoundException('Credential not found.');
+    if (input.name !== undefined && input.name.trim().length < 2) throw new BadRequestException('Credential name must contain at least two characters.');
     let secretCiphertext: string | undefined;
     if (input.secret !== undefined) {
       try { secretCiphertext = encryptCredentialSecret(input.secret); }
