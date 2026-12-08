@@ -120,6 +120,7 @@ model Workflow {
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   versions    WorkflowVersion[]
   schedules   WorkflowSchedule[]
+  webhooks    WebhookEndpoint[]
   @@index([workspaceId, updatedAt])
 }
 
@@ -233,4 +234,40 @@ enum WorkflowScheduleRunStatus {
   DISPATCHED
   FAILED
   SKIPPED
+}
+
+
+model WebhookEndpoint {
+  id                 String             @id @default(cuid())
+  workflowId         String
+  name               String
+  pathTokenHash      String             @unique
+  signingSecretCiphertext String
+  enabled            Boolean            @default(true)
+  lastReceivedAt     DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  workflow           Workflow           @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  deliveries         WebhookDelivery[]
+  @@index([workflowId, enabled])
+}
+
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  endpointId     String
+  idempotencyKey String
+  status         WebhookDeliveryStatus @default(RECEIVED)
+  payload        Json
+  executionId    String?               @unique
+  error          Json?
+  receivedAt     DateTime              @default(now())
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  @@unique([endpointId, idempotencyKey])
+  @@index([status, receivedAt])
+}
+
+enum WebhookDeliveryStatus {
+  RECEIVED
+  DISPATCHED
+  FAILED
 }
