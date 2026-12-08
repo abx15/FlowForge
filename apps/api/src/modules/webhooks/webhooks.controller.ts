@@ -2,6 +2,7 @@ import {
   BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param,
   Post, RawBodyRequest, Req, UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
@@ -46,6 +47,7 @@ export class WebhookIngressController {
   constructor(private readonly webhooks: WebhooksService) {}
 
   @Post(':token')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @HttpCode(202)
   ingest(
     @Req() request: RawBodyRequest<Request>,
