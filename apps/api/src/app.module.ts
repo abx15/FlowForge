@@ -11,13 +11,14 @@ import { SchedulesModule } from './modules/schedules/schedules.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { CredentialsModule } from './modules/credentials/credentials.module';
 import { TemplatesModule } from './modules/templates/templates.module';
+import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule, AuthModule, WorkspacesModule, WorkflowsModule, ExecutionsModule,
-    SchedulesModule, WebhooksModule, CredentialsModule, TemplatesModule,
+    SchedulesModule, WebhooksModule, CredentialsModule, TemplatesModule, PlatformAdminModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
