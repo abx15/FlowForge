@@ -11,7 +11,7 @@ export class CredentialsService {
   constructor(private readonly prisma: PrismaService, private readonly workspaces: WorkspacesService) {}
 
   async list(userId: string, workspaceId: string) {
-    await this.workspaces.assertCanManageCredentials(userId, workspaceId);
+    await this.workspaces.assertMember(userId, workspaceId);
     return this.prisma.workspaceCredential.findMany({
       where: { workspaceId },
       orderBy: { updatedAt: 'desc' },
