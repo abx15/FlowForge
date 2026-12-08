@@ -1,12 +1,12 @@
-import { Body, Controller, Get, IsIn, IsString, Max, MaxLength, Min, Param, ParseIntPipe, Patch, Query, UseGuards } from '@nestjs/common';
-import { IsIn as IsClassIn, IsString as IsClassString } from 'class-validator';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query, UseGuards } from '@nestjs/common';
+import { IsIn, IsString } from 'class-validator';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { PlatformRoleGuard } from '../auth/platform-role.guard';
 import { PlatformRoles } from '../auth/platform-roles.decorator';
 import { PlatformAdminService } from './platform-admin.service';
 
 class UpdatePlatformRoleDto {
-  @IsClassString() @IsClassIn(['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'])
+  @IsString() @IsIn(['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'])
   role!: string;
 }
 
