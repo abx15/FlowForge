@@ -39,7 +39,7 @@ PostgreSQL is the source of truth. Redis is used for queues, locks, rate limits,
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repository foundation and architecture | Core complete |
-| 1 | App scaffold, auth, tenancy, database, CI | Core API complete; admin console and hardening remain |
+| 1 | App scaffold, auth, tenancy, database, CI | Core API, platform RBAC and admin console implemented; acceptance hardening remains |
 | 2 | Typed workflow editor, graph validation, versioning, publish lifecycle | In progress |
 | 3 | Execution engine, queues, retries, step history, cancellation, observability | In progress |
 | 4 | Webhooks, schedules, integrations, credentials | Schedules, signed webhooks and encrypted credential vault implemented; integration nodes and acceptance tests remain |
