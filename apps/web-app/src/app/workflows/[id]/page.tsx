@@ -49,6 +49,9 @@ export default function WorkflowEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [workflow, setWorkflow] = useState<SavedWorkflow | null>(null);
+  const [history, setHistory] = useState<Array<{ id: string; version: number; publishedAt?: string | null; createdAt: string }>>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
   const [workspaceId, setWorkspaceId] = useState('');
@@ -98,6 +101,13 @@ export default function WorkflowEditorPage() {
     onEdgesChange(changes);
     setDirty(true);
   }, [onEdgesChange]);
+  const selectedNode = nodes.find((node) => node.id === selectedNodeId);
+  const updateSelectedNode = (patch: Partial<FlowNodeData>) => {
+    if (!selectedNodeId) return;
+    setNodes((current) => current.map((node) => node.id === selectedNodeId ? { ...node, data: { ...node.data, ...patch } } : node));
+    setDirty(true);
+  };
+
   const onConnect = useCallback((connection: Connection) => {
     setEdges((current) => addEdge({ ...connection, animated: true }, current));
     setDirty(true);
@@ -126,11 +136,11 @@ export default function WorkflowEditorPage() {
       const response = await fetch('/api/proxy/workflows/' + workflow.id, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', 'x-workspace-id': workspaceId },
-        body: JSON.stringify({ graph: { nodes, edges, viewport: { x: 0, y: 0, zoom: 1 } } }),
+        body: JSON.stringify({ graph: { nodes, edges, viewport: { x: 0, y: 0, zoom: 1 } }, expectedVersion: workflow.versions?.[0]?.version ?? 1 }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? 'Save failed.');
-      setWorkflow((current) => current ? { ...current, status: 'DRAFT' } : current);
+      setWorkflow((current) => current ? { ...current, status: 'DRAFT', versions: [{ version: data.latestVersion, graph: { nodes, edges } }] } : current);
       setDirty(false);
       setMessage('New draft version saved.');
     } catch (e) {
@@ -153,6 +163,41 @@ export default function WorkflowEditorPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to publish workflow.');
     } finally { setPublishing(false); }
+  }
+
+  async function toggleHistory() {
+    if (!workflow || !workspaceId) return;
+    if (showHistory) { setShowHistory(false); return; }
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/versions', { headers: { 'x-workspace-id': workspaceId } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not load version history.');
+      setHistory(data);
+      setShowHistory(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load version history.');
+    }
+  }
+
+  async function restoreVersion(version: number) {
+    if (!workflow || !workspaceId) return;
+    setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id + '/versions/' + version + '/restore', {
+        method: 'POST', headers: { 'x-workspace-id': workspaceId },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not restore version.');
+      setNodes(data.graph.nodes ?? []);
+      setEdges(data.graph.edges ?? []);
+      setWorkflow((current) => current ? { ...current, status: 'DRAFT', versions: [{ version: data.version, graph: data.graph }] } : current);
+      setDirty(false);
+      setMessage(`Version ${version} restored as new draft v${data.version}.`);
+      const historyResponse = await fetch('/api/proxy/workflows/' + workflow.id + '/versions', { headers: { 'x-workspace-id': workspaceId } });
+      if (historyResponse.ok) setHistory(await historyResponse.json());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not restore version.');
+    }
   }
 
   async function run() {
@@ -193,6 +238,7 @@ export default function WorkflowEditorPage() {
           <a href="/workflows">All workflows</a>
           <button className="run-button" onClick={run} disabled={running || !workflow}>{running ? 'Running…' : '▶ Test run'}</button>
           <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
+          <button onClick={toggleHistory} disabled={!workflow}>{showHistory ? 'Hide versions' : 'Version history'}</button>
           <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
@@ -231,6 +277,19 @@ export default function WorkflowEditorPage() {
             </label>
           )}
           <button className="add-node" onClick={addAction}>＋ Add node</button>
+          {selectedNode && <section className="node-inspector">
+            <p className="eyebrow">NODE INSPECTOR</p>
+            <strong>{String(selectedNode.data.nodeType)}</strong>
+            <label>Label<input value={String(selectedNode.data.label ?? '')} onChange={(e) => updateSelectedNode({ label: e.target.value })} maxLength={80} /></label>
+            {['data.set', 'data.get', 'logic.condition'].includes(String(selectedNode.data.nodeType)) && <label>State key<input value={String(selectedNode.data.key ?? '')} onChange={(e) => updateSelectedNode({ key: e.target.value })} maxLength={80} /></label>}
+            {['data.set', 'logic.condition'].includes(String(selectedNode.data.nodeType)) && <label>Value<input value={String(selectedNode.data.value ?? '')} onChange={(e) => updateSelectedNode({ value: e.target.value })} maxLength={500} /></label>}
+            {selectedNode.data.nodeType === 'logic.condition' && <label>Operator<select value={String(selectedNode.data.operator ?? 'equals')} onChange={(e) => updateSelectedNode({ operator: e.target.value })}><option value="exists">Exists</option><option value="equals">Equals</option><option value="not_equals">Not equals</option><option value="contains">Contains</option><option value="greater_than">Greater than</option><option value="less_than">Less than</option></select></label>}
+            {selectedNode.data.nodeType === 'output.log' && <label>Message<input value={String(selectedNode.data.message ?? '')} onChange={(e) => updateSelectedNode({ message: e.target.value })} maxLength={500} /></label>}
+          </section>}
+          {showHistory && <section className="version-history">
+            <p className="eyebrow">SAVED VERSIONS</p>
+            {history.map((item) => <div key={item.id} className="version-item"><span><b>v{item.version}</b><small>{item.publishedAt ? 'Published' : 'Draft'} · {new Date(item.createdAt).toLocaleString()}</small></span><button onClick={() => restoreVersion(item.version)} disabled={dirty}>Restore</button></div>)}
+          </section>}
           <p className="library-note">Condition nodes expose TRUE and FALSE connection handles. Save a valid graph before publishing.</p>
         </aside>
         <section className="canvas-wrap">
@@ -242,6 +301,7 @@ export default function WorkflowEditorPage() {
             onNodesChange={handleNodesChange}
             onEdgesChange={handleEdgesChange}
             onConnect={onConnect}
+            onNodeClick={(_, node) => setSelectedNodeId(node.id)}
             fitView
             deleteKeyCode={['Backspace', 'Delete']}
           >
