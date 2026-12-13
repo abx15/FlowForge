@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "nest build",
+    "build": "pnpm --filter @flowforge/database build && nest build",
     "start": "nest start --watch",
     "start:prod": "cd ../.. && pnpm --filter @flowforge/database migrate:deploy && node apps/api/dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
