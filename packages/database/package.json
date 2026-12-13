@@ -2,14 +2,16 @@
   "name": "@flowforge/database",
   "version": "0.1.0",
   "private": true,
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "scripts": {
+    "build": "tsc -p tsconfig.json",
     "generate": "prisma generate --schema prisma/schema.prisma",
     "migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
-    "typecheck": "tsc --noEmit",
-    "db:push": "prisma db push --schema prisma/schema.prisma"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:push": "prisma db push --schema prisma/schema.prisma",
+    "test": "pnpm build && node -e \"const db = require('./dist/index.js'); if (typeof db.PrismaClient !== 'function' || typeof db.encryptSecret !== 'function' || typeof db.decryptSecret !== 'function') process.exit(1); console.log('database production entrypoint OK')\""
   },
   "dependencies": {
     "@prisma/client": "^6.19.0"
