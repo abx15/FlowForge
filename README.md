@@ -42,8 +42,8 @@ PostgreSQL is the source of truth. Redis is used for queues, locks, rate limits,
 | 1 | App scaffold, auth, tenancy, database, CI | Core API complete; admin console and hardening remain |
 | 2 | Typed workflow editor, graph validation, versioning, publish lifecycle | In progress |
 | 3 | Execution engine, queues, retries, step history, cancellation, observability | In progress |
-| 4 | Webhooks, schedules, integrations, credentials | Planned |
-| 5 | AI nodes, templates, collaboration, usage limits | Planned |
+| 4 | Webhooks, schedules, integrations, credentials | Schedules, signed webhooks and encrypted credential vault implemented; integration nodes and acceptance tests remain |
+| 5 | AI nodes, templates, collaboration, usage limits | OpenAI generation, encrypted credentials, monthly token usage/limits and starter templates implemented; collaboration remains |
 | 6 | Security hardening, load tests, backups, deployment verification | Planned |
 
 A phase is not complete until its acceptance criteria, automated tests, and security checks pass. A successful deployment alone does not mark a phase complete.

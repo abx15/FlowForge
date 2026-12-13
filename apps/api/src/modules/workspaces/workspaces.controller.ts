@@ -1,7 +1,7 @@
 import {
   Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Req, UseGuards,
 } from '@nestjs/common';
-import { IsEmail, IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { WorkspacesService } from './workspaces.service';
 
@@ -17,6 +17,9 @@ class AcceptInvitationDto {
 }
 class UpdateMemberRoleDto {
   @IsIn(['ADMIN', 'MEMBER', 'VIEWER']) role!: 'ADMIN' | 'MEMBER' | 'VIEWER';
+}
+class UpdateAiTokenLimitDto {
+  @IsInt() @Min(0) @Max(10000000) monthlyTokenLimit!: number;
 }
 
 @Controller('workspaces')
@@ -43,6 +46,16 @@ export class WorkspacesController {
     if (!workspaceId) return { error: 'WORKSPACE_REQUIRED', message: 'Send the X-Workspace-Id header.' };
     const membership = await this.workspaces.assertMember(req.user.sub, workspaceId);
     return { id: workspaceId, role: membership.role };
+  }
+
+  @Get(':workspaceId/ai-usage')
+  getAiUsage(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string) {
+    return this.workspaces.getAiUsage(req.user.sub, workspaceId);
+  }
+
+  @Patch(':workspaceId/ai-usage-limit')
+  setAiTokenLimit(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string, @Body() body: UpdateAiTokenLimitDto) {
+    return this.workspaces.setAiMonthlyTokenLimit(req.user.sub, workspaceId, body.monthlyTokenLimit);
   }
 
   @Post(':workspaceId/invitations')

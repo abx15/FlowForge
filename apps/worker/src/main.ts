@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
-import { Prisma, PrismaClient } from '@flowforge/database';
+import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, type WorkflowGraph, type GraphEdge } from './graph';
 type ExecutionJob = { executionId: string };
 const redisUrl = process.env.REDIS_URL;
@@ -26,7 +26,7 @@ async function execute(job: Job<ExecutionJob>) {
   const attemptStartedAt = Date.now();
   const execution = await prisma.execution.findUnique({
     where: { id: job.data.executionId },
-    include: { workflowVersion: true },
+    include: { workflowVersion: { include: { workflow: { select: { workspaceId: true } } } } },
   });
   if (!execution) throw new Error('Execution record was not found.');
   if (execution.status === 'CANCELLED' || execution.cancelRequestedAt) {
@@ -137,6 +137,79 @@ async function execute(job: Job<ExecutionJob>) {
           : typeof data.label === 'string' ? data.label : 'Workflow step completed';
         logs.push({ nodeId: node.id, message, at: new Date().toISOString() });
         stepOutput = { message };
+      } else if (nodeType === 'ai.generate') {
+        const credentialId = data.credentialId;
+        const model = data.model;
+        const promptTemplate = data.prompt;
+        const outputKey = data.outputKey;
+        if (typeof credentialId !== 'string' || typeof model !== 'string' || typeof promptTemplate !== 'string' || typeof outputKey !== 'string') {
+          throw new Error(`AI node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'openai',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`AI credential ${credentialId} was not found for this workspace or is not an OpenAI credential.`);
+        const apiKey = decryptSecret(credential.secretCiphertext);
+        const prompt = promptTemplate.replace(/\\{\\{\\s*([a-zA-Z0-9_.-]+)\\s*\\}\\}/g, (_match, key: string) => {
+          const value = state[key];
+          return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
+        });
+        const monthStart = new Date();
+        monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
+        const usageKey = { executionId_nodeId: { executionId: execution.id, nodeId: node.id } };
+        const [workspaceBudget, usageTotal, previousUsage] = await Promise.all([
+          prisma.workspace.findUnique({ where: { id: execution.workflowVersion.workflow.workspaceId }, select: { aiMonthlyTokenLimit: true } }),
+          prisma.aIUsageRecord.aggregate({
+            where: { workspaceId: execution.workflowVersion.workflow.workspaceId, createdAt: { gte: monthStart } },
+            _sum: { totalTokens: true },
+          }),
+          prisma.aIUsageRecord.findUnique({ where: usageKey, select: { totalTokens: true } }),
+        ]);
+        const tokenLimit = workspaceBudget?.aiMonthlyTokenLimit ?? 0;
+        const usedTokens = Math.max(0, (usageTotal._sum.totalTokens ?? 0) - (previousUsage?.totalTokens ?? 0));
+        const estimatedInputTokens = Math.ceil(prompt.length / 4);
+        const maxOutputTokens = 1000;
+        if (tokenLimit > 0 && usedTokens + estimatedInputTokens + maxOutputTokens > tokenLimit) {
+          throw new Error(`AI_MONTHLY_TOKEN_LIMIT: Workspace monthly token budget of ${tokenLimit} would be exceeded.`);
+        }
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${apiKey}`,
+            'content-type': 'application/json',
+            'Idempotency-Key': `flowforge-${execution.id}-${node.id}`,
+          },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: maxOutputTokens }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        const responseText = await response.text();
+        let result: any;
+        try { result = JSON.parse(responseText); } catch { throw new Error('AI provider returned invalid JSON.'); }
+        if (!response.ok) {
+          const providerMessage = typeof result?.error?.message === 'string' ? result.error.message : `AI provider request failed with HTTP ${response.status}.`;
+          throw new Error(providerMessage.slice(0, 500));
+        }
+        const generatedText = result?.choices?.[0]?.message?.content;
+        if (typeof generatedText !== 'string') throw new Error('AI provider response did not contain generated text.');
+        const inputTokens = Number(result?.usage?.prompt_tokens ?? estimatedInputTokens);
+        const outputTokens = Number(result?.usage?.completion_tokens ?? 0);
+        const totalTokens = Number(result?.usage?.total_tokens ?? inputTokens + outputTokens);
+        await prisma.aIUsageRecord.upsert({
+          where: usageKey,
+          create: {
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            executionId: execution.id, nodeId: node.id, provider: 'openai', model,
+            inputTokens, outputTokens, totalTokens,
+          },
+          update: { inputTokens, outputTokens, totalTokens, model, createdAt: new Date() },
+        });
+        state[outputKey] = generatedText;
+        stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
       } else {
         throw new Error(`Unsupported node type: ${nodeType}`);
       }
