@@ -4,5 +4,5 @@ import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { WorkflowsController } from './workflows.controller';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowExecutionService } from './execution.service';
-@Module({ imports: [AuthModule, WorkspacesModule], controllers: [WorkflowsController], providers: [WorkflowsService, WorkflowExecutionService] })
+@Module({ imports: [AuthModule, WorkspacesModule], controllers: [WorkflowsController], providers: [WorkflowsService, WorkflowExecutionService], exports: [WorkflowExecutionService] })
 export class WorkflowsModule {}

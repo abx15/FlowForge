@@ -11,6 +11,7 @@
   "dependencies": {
     "@flowforge/database": "workspace:*",
     "bullmq": "^5.40.0",
+    "cron-parser": "^5.4.0",
     "ioredis": "^5.4.2"
   },
   "devDependencies": {

@@ -3,9 +3,13 @@
   "compilerOptions": {
     "module": "commonjs",
     "target": "ES2022",
-    "noEmit": true
+    "types": ["node"],
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": true,
+    "noEmit": false
   },
-  "include": [
-    "src/**/*.ts"
-  ]
+  "include": ["src/**/*.ts"]
 }

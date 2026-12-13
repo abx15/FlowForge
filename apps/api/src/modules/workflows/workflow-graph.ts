@@ -1,0 +1,114 @@
+import { BadRequestException } from '@nestjs/common';
+import { z } from 'zod';
+
+const nodeSchema = z.object({
+  id: z.string().min(1).max(128),
+  type: z.string().optional(),
+  position: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
+  data: z.record(z.unknown()).optional(),
+}).passthrough();
+
+const edgeSchema = z.object({
+  id: z.string().optional(),
+  source: z.string().min(1).max(128),
+  target: z.string().min(1).max(128),
+  sourceHandle: z.string().nullable().optional(),
+  targetHandle: z.string().nullable().optional(),
+}).passthrough();
+
+const graphSchema = z.object({
+  nodes: z.array(nodeSchema).max(500),
+  edges: z.array(edgeSchema).max(1500),
+  viewport: z.object({ x: z.number().finite(), y: z.number().finite(), zoom: z.number().positive().finite() }).optional(),
+}).passthrough();
+
+const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
+  typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
+
+const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run']);
+const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
+
+export function validateWorkflowGraph(value: unknown) {
+  const parsed = graphSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new BadRequestException({
+      message: 'Workflow graph has an invalid structure.',
+      issues: parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+    });
+  }
+  const graph = parsed.data;
+  if (graph.nodes.length === 0) throw new BadRequestException('A workflow must contain at least one node.');
+  const nodesById = new Map<string, (typeof graph.nodes)[number]>();
+  for (const node of graph.nodes) {
+    if (nodesById.has(node.id)) throw new BadRequestException(`Duplicate node id: ${node.id}`);
+    nodesById.set(node.id, node);
+    const nodeType = nodeTypeOf(node);
+    if (!supportedNodeTypes.has(nodeType)) throw new BadRequestException(`Unsupported node type: ${nodeType}`);
+    const data = node.data ?? {};
+    if ((nodeType === 'data.set' || nodeType === 'data.get' || nodeType === 'logic.condition') &&
+        (typeof data.key !== 'string' || !data.key.trim())) {
+      throw new BadRequestException(`${nodeType} node ${node.id} requires a key.`);
+    }
+    if (nodeType === 'logic.condition' &&
+        (typeof data.operator !== 'string' || !conditionOperators.has(data.operator))) {
+      throw new BadRequestException(`Condition node ${node.id} has an unsupported operator.`);
+    }
+    if (nodeType === 'ai.generate') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`AI node ${node.id} requires a credential.`);
+      if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) throw new BadRequestException(`AI node ${node.id} requires a valid model.`);
+      if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) throw new BadRequestException(`AI node ${node.id} requires a prompt under 20,000 characters.`);
+      if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) throw new BadRequestException(`AI node ${node.id} requires an output key.`);
+    }
+    if (nodeType === 'code.run') {
+      if (typeof data.code !== 'string' || !data.code.trim() || data.code.length > 16384) {
+        throw new BadRequestException(`Code node ${node.id} requires code under 16,384 characters.`);
+      }
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) {
+        throw new BadRequestException(`Code node ${node.id} has an invalid output key.`);
+      }
+      if (data.timeoutMs !== undefined && (typeof data.timeoutMs !== 'number' || !Number.isInteger(data.timeoutMs) || data.timeoutMs < 50 || data.timeoutMs > 5000)) {
+        throw new BadRequestException(`Code node ${node.id} timeoutMs must be an integer between 50 and 5000.`);
+      }
+    }
+  }
+
+  const triggerIds = graph.nodes.filter((node) => nodeTypeOf(node) === 'trigger.manual').map((node) => node.id);
+  if (!triggerIds.length) throw new BadRequestException('Add at least one Manual Trigger node before saving or publishing.');
+
+  const incoming = new Map(graph.nodes.map((node) => [node.id, 0]));
+  const outgoing = new Map(graph.nodes.map((node) => [node.id, [] as string[]]));
+  for (const edge of graph.edges) {
+    const source = nodesById.get(edge.source);
+    if (!source || !nodesById.has(edge.target)) throw new BadRequestException('An edge references a node that does not exist.');
+    if (edge.source === edge.target) throw new BadRequestException('A node cannot connect to itself.');
+    if (nodeTypeOf(source) === 'logic.condition' && edge.sourceHandle) {
+      if (!['true', 'false', 'yes', 'no', '1', '0'].includes(edge.sourceHandle.toLowerCase())) {
+        throw new BadRequestException('Condition branches must use true/false source handles.');
+      }
+    }
+    outgoing.get(edge.source)!.push(edge.target);
+    incoming.set(edge.target, incoming.get(edge.target)! + 1);
+  }
+
+  const queue = graph.nodes.filter((node) => incoming.get(node.id) === 0).map((node) => node.id);
+  const visited = new Set<string>();
+  while (queue.length) {
+    const id = queue.shift()!;
+    visited.add(id);
+    for (const target of outgoing.get(id)!) {
+      incoming.set(target, incoming.get(target)! - 1);
+      if (incoming.get(target) === 0) queue.push(target);
+    }
+  }
+  if (visited.size !== graph.nodes.length) throw new BadRequestException('Workflow graph contains a cycle.');
+  const reachable = new Set<string>(triggerIds);
+  const pending = [...triggerIds];
+  while (pending.length) {
+    const id = pending.shift()!;
+    for (const target of outgoing.get(id)!) {
+      if (!reachable.has(target)) { reachable.add(target); pending.push(target); }
+    }
+  }
+  if (reachable.size !== graph.nodes.length) throw new BadRequestException('Every workflow node must be connected to a Manual Trigger.');
+  return graph;
+}
