@@ -35,10 +35,11 @@ No arbitrary JavaScript or user-provided code is evaluated in the worker.
 
 ## Remaining Phase 3 work
 
-- Add branch-aware graph traversal and explicit skip states for unselected paths.
-- Add node-level timeout and execution-wide timeout enforcement.
-- Add real-time execution events (SSE/WebSocket) and richer structured logs.
-- Add integration and concurrency tests against PostgreSQL and Redis.
+- Add node-level timeouts when asynchronous integration nodes are introduced.
+- Replace two-second detail-page polling with server-sent execution updates.
+- Add end-to-end and concurrency tests against PostgreSQL and Redis.
 - Add dead-letter/recovery handling for jobs whose Redis state is lost while the database remains queued/running.
+
+Branch-aware routing and explicit skipped-step records are implemented. Execution-wide timeout budgets, cancellation checks, attempt-specific step records, and worker unit tests for graph ordering/condition routing are in place.
 
 Phase 3 is not complete until those items are implemented and validated.
