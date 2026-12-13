@@ -11,7 +11,7 @@
     "migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:push": "prisma db push --schema prisma/schema.prisma",
-    "test": "pnpm build && node -e \"const db = require('./dist/index.js'); if (typeof db.PrismaClient !== 'function' || typeof db.encryptSecret !== 'function' || typeof db.decryptSecret !== 'function') process.exit(1); console.log('database production entrypoint OK')\""
+    "test": "pnpm build && node -e \"const db = require('./dist/index.js'); require.resolve('prisma'); if (typeof db.PrismaClient !== 'function' || typeof db.encryptSecret !== 'function' || typeof db.decryptSecret !== 'function') process.exit(1); console.log('database production entrypoint and Prisma CLI OK')\""
   },
   "dependencies": {
     "@prisma/client": "^6.19.0"
