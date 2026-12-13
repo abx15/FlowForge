@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import { Request } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { AccessTokenGuard, AuthenticatedRequest } from './access-token.guard';
 
@@ -23,15 +24,15 @@ export class AuthController {
     return { userAgent: req.headers['user-agent'], ipAddress: req.ip };
   }
 
-  @Post('register') register(@Body() body: RegisterDto, @Req() req: Request) { return this.auth.register(body, this.meta(req)); }
-  @Post('login') @HttpCode(HttpStatus.OK) login(@Body() body: LoginDto, @Req() req: Request) { return this.auth.login(body, this.meta(req)); }
-  @Post('refresh') @HttpCode(HttpStatus.OK) refresh(@Body() body: RefreshDto, @Req() req: Request) { return this.auth.refresh(body.refreshToken, this.meta(req)); }
+  @Post('register') @Throttle({ default: { limit: 5, ttl: 60_000 } }) register(@Body() body: RegisterDto, @Req() req: Request) { return this.auth.register(body, this.meta(req)); }
+  @Post('login') @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) login(@Body() body: LoginDto, @Req() req: Request) { return this.auth.login(body, this.meta(req)); }
+  @Post('refresh') @Throttle({ default: { limit: 20, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) refresh(@Body() body: RefreshDto, @Req() req: Request) { return this.auth.refresh(body.refreshToken, this.meta(req)); }
   @Post('logout') @HttpCode(HttpStatus.OK) logout(@Body() body: RefreshDto) { return this.auth.logoutWithRefreshToken(body.refreshToken); }
   @Post('logout-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logoutAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
   @Post('verify-email') verifyEmail(@Body() body: TokenDto) { return this.auth.verifyEmail(body.token); }
-  @Post('resend-verification') resendVerification(@Body() body: EmailDto) { return this.auth.requestEmailVerification(body.email); }
-  @Post('forgot-password') forgotPassword(@Body() body: EmailDto) { return this.auth.requestPasswordReset(body.email); }
-  @Post('reset-password') resetPassword(@Body() body: ResetPasswordDto) { return this.auth.resetPassword(body.token, body.password); }
+  @Post('resend-verification') @Throttle({ default: { limit: 3, ttl: 60_000 } }) resendVerification(@Body() body: EmailDto) { return this.auth.requestEmailVerification(body.email); }
+  @Post('forgot-password') @Throttle({ default: { limit: 3, ttl: 60_000 } }) forgotPassword(@Body() body: EmailDto) { return this.auth.requestPasswordReset(body.email); }
+  @Post('reset-password') @Throttle({ default: { limit: 5, ttl: 60_000 } }) resetPassword(@Body() body: ResetPasswordDto) { return this.auth.resetPassword(body.token, body.password); }
 
   @Get('me') @UseGuards(AccessTokenGuard) me(@Req() req: AuthenticatedRequest) { return this.auth.me(req.user.sub); }
   @Get('sessions') @UseGuards(AccessTokenGuard) sessions(@Req() req: AuthenticatedRequest) { return this.auth.listSessions(req.user.sub, req.user.sid); }
