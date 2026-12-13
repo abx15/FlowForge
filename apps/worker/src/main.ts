@@ -297,14 +297,10 @@ async function execute(job: Job<ExecutionJob>) {
   }
 }
 
-const worker = new Worker<ExecutionJob>('workflow-executions', execute, {
-  connection,
-  concurrency,
-  lockDuration: 120_000,
-  stalledInterval: 30_000,
-  maxStalledCount: 1,
-});
+const worker = new Worker('workflow-executions', execute, { connection, concurrency: Number(process.env.WORKER_CONCURRENCY ?? 5) });
 
+// Render free web services must expose an HTTP port. This endpoint also gives
+// external monitors a lightweight way to keep the worker process warm.
 const healthServer = createServer(async (req, res) => {
   if (req.url !== '/health' && req.url !== '/') {
     res.writeHead(404).end('Not found');
@@ -312,10 +308,8 @@ const healthServer = createServer(async (req, res) => {
   }
   try {
     const redisStatus = await connection.ping();
-    const dbStatus = await prisma.$queryRaw`SELECT 1`;
-    const ok = redisStatus === 'PONG' && Array.isArray(dbStatus);
-    res.writeHead(ok ? 200 : 503, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ service: 'flowforge-worker', status: ok ? 'ok' : 'degraded', timestamp: new Date().toISOString() }));
+    res.writeHead(redisStatus === 'PONG' ? 200 : 503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ service: 'flowforge-worker', status: redisStatus === 'PONG' ? 'ok' : 'degraded', timestamp: new Date().toISOString() }));
   } catch {
     res.writeHead(503, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ service: 'flowforge-worker', status: 'degraded' }));
