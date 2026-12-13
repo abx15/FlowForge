@@ -210,6 +210,33 @@ async function execute(job: Job<ExecutionJob>) {
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
+      } else if (nodeType === 'code.run') {
+        const code = data.code;
+        if (typeof code !== 'string' || !code.trim()) throw new Error(`Code node ${node.id} requires non-empty code.`);
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'codeResult';
+        const timeoutMsNode = typeof data.timeoutMs === 'number' ? Math.min(Math.max(Math.trunc(data.timeoutMs), 50), 5000) : 1500;
+        const privateServiceUrl = (process.env.PRIVATE_SERVICE_URL ?? 'http://127.0.0.1:4010').replace(/\/$/, '');
+        const internalSecret = process.env.INTERNAL_SERVICE_SECRET ?? '';
+        const sandboxResponse = await fetch(`${privateServiceUrl}/internal/sandbox/execute`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(internalSecret ? { 'x-internal-secret': internalSecret } : {}),
+          },
+          body: JSON.stringify({ code, input: state, timeoutMs: timeoutMsNode }),
+          signal: AbortSignal.timeout(timeoutMsNode + 2000),
+        });
+        const sandboxPayload = (await sandboxResponse.json().catch(() => null)) as
+          | { ok?: boolean; result?: unknown; error?: string; logs?: string[]; durationMs?: number }
+          | null;
+        if (!sandboxResponse.ok || !sandboxPayload?.ok) {
+          throw new Error(sandboxPayload?.error ?? `Sandbox execution failed with HTTP ${sandboxResponse.status}.`);
+        }
+        for (const line of sandboxPayload.logs ?? []) {
+          logs.push({ nodeId: node.id, message: line, at: new Date().toISOString() });
+        }
+        state[outputKey] = sandboxPayload.result ?? null;
+        stepOutput = { outputKey, result: sandboxPayload.result ?? null, logs: sandboxPayload.logs ?? [], durationMs: sandboxPayload.durationMs ?? 0 };
       } else {
         throw new Error(`Unsupported node type: ${nodeType}`);
       }

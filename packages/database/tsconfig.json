@@ -3,6 +3,7 @@
   "compilerOptions": {
     "module": "commonjs",
     "target": "ES2022",
+    "types": ["node"],
     "noEmit": true
   },
   "include": [

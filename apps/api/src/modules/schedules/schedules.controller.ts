@@ -66,7 +66,7 @@ export class ScheduleDispatchController {
   async dispatch(@Headers('authorization') authorization?: string) {
     const expected = process.env.SCHEDULER_SECRET;
     if (!expected) throw new ServiceUnavailableException('Scheduler dispatch is not configured.');
-    const provided = authorization?.replace(/^Bearer\\s+/i, '') ?? '';
+    const provided = authorization?.replace(/^Bearer\s+/i, '') ?? '';
     const expectedBuffer = Buffer.from(expected);
     const providedBuffer = Buffer.from(provided);
     if (providedBuffer.length !== expectedBuffer.length || !timingSafeEqual(providedBuffer, expectedBuffer)) {

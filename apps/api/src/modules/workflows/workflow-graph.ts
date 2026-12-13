@@ -25,7 +25,7 @@ const graphSchema = z.object({
 const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
   typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
 
-const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate']);
+const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run']);
 const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
 export function validateWorkflowGraph(value: unknown) {
@@ -58,6 +58,17 @@ export function validateWorkflowGraph(value: unknown) {
       if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) throw new BadRequestException(`AI node ${node.id} requires a valid model.`);
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) throw new BadRequestException(`AI node ${node.id} requires a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) throw new BadRequestException(`AI node ${node.id} requires an output key.`);
+    }
+    if (nodeType === 'code.run') {
+      if (typeof data.code !== 'string' || !data.code.trim() || data.code.length > 16384) {
+        throw new BadRequestException(`Code node ${node.id} requires code under 16,384 characters.`);
+      }
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) {
+        throw new BadRequestException(`Code node ${node.id} has an invalid output key.`);
+      }
+      if (data.timeoutMs !== undefined && (typeof data.timeoutMs !== 'number' || !Number.isInteger(data.timeoutMs) || data.timeoutMs < 50 || data.timeoutMs > 5000)) {
+        throw new BadRequestException(`Code node ${node.id} timeoutMs must be an integer between 50 and 5000.`);
+      }
     }
   }
 
