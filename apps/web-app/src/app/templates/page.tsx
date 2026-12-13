@@ -37,8 +37,9 @@ export default function TemplatesPage() {
         if (credentialResponse.ok) {
           const credentialData: Credential[] = await credentialResponse.json();
           const openai = credentialData.filter((item) => item.provider === 'openai');
+          const firstOpenAI = openai[0];
           setCredentials(openai);
-          if (openai[0]) setCredentialIds(Object.fromEntries(templateData.map((item: Template) => [item.id, openai[0].id])));
+          if (firstOpenAI) setCredentialIds(Object.fromEntries(templateData.map((item: Template) => [item.id, firstOpenAI.id])));
         }
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Could not load templates.');
