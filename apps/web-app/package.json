@@ -13,7 +13,7 @@
     "next": "^15.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@xyflow/react": "^12.4.4"
+    "@xyflow/react": "^13.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
