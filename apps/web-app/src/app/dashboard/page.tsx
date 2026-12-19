@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 type Workspace = { id: string; name: string; role: string };
 type User = { id: string; email: string; name?: string | null; platformRole?: string };
 type Workflow = { id: string; name: string; description?: string | null; status: string; updatedAt: string };
-const nav = [{href:'/',label:'Overview',icon:'◫'},{href:'/workflows',label:'Workflows',icon:'⌘'},{href:'/templates',label:'Templates',icon:'▦'},{href:'/executions',label:'Executions',icon:'↗'},{href:'/settings/credentials',label:'Credentials',icon:'◇'},{href:'/settings/usage',label:'AI usage',icon:'✳'}];
+const nav = [{href:'/dashboard',label:'Overview',icon:'◫'},{href:'/workflows',label:'Workflows',icon:'⌘'},{href:'/templates',label:'Templates',icon:'▦'},{href:'/executions',label:'Executions',icon:'↗'},{href:'/settings/credentials',label:'Credentials',icon:'◇'},{href:'/settings/usage',label:'AI usage',icon:'✳'}];
 const initials=(s:string)=>s.trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()??'').join('')||'FF';
 const dateLabel=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime())?'Recently updated':d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
 
