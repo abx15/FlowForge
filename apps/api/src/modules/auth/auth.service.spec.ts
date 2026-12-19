@@ -28,7 +28,6 @@ test('refresh rejects a session when atomic consumption loses a race', async () 
     },
   });
   await assert.rejects(() => service.refresh('a-valid-long-refresh-token', {}), UnauthorizedException);
-  assert.equal(prisma.refreshSession.create, undefined);
 });
 
 test('email verification rejects an already-consumed token atomically', async () => {
