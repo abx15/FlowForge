@@ -10,9 +10,9 @@
   },
   "dependencies": {
     "@flowforge/database": "workspace:*",
-    "bullmq": "^5.40.0",
+    "bullmq": "^6.7.15",
     "cron-parser": "^5.4.0",
-    "ioredis": "^5.4.2"
+    "ioredis": "^6.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
