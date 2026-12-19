@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 type AuthMode = 'login' | 'register';
@@ -12,6 +12,8 @@ export default function LoginPage() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('mode') === 'register') setMode('register'); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +39,7 @@ export default function LoginPage() {
         setMode('login');
         return;
       }
-      router.replace('/');
+      router.replace('/dashboard');
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong. Please try again.');
@@ -51,6 +53,7 @@ export default function LoginPage() {
     setError('');
     setNotice('');
     setShowPassword(false);
+    router.replace(next === 'register' ? '/login?mode=register' : '/login');
   }
 
   return (
