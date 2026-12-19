@@ -26,6 +26,7 @@ type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceive
 type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
 type CredentialOption = { id: string; name: string; provider: string };
 type SavedWorkflow = {
+  message?: string;
   id: string;
   name: string;
   status: string;
