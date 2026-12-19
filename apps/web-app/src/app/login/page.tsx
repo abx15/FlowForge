@@ -37,6 +37,7 @@ export default function LoginPage() {
       if (mode === 'register' && data.verificationRequired) {
         setNotice('Your account is created. Check your inbox for the secure verification link before signing in.');
         setMode('login');
+        router.replace('/login');
         return;
       }
       router.replace('/dashboard');
