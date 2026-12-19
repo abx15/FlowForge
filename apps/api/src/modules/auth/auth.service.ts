@@ -71,7 +71,14 @@ export class AuthService {
       await this.prisma.refreshSession.update({ where: { id: existing.id }, data: { revokedAt: new Date() } });
       throw new UnauthorizedException('Refresh token is invalid or expired.');
     }
-    await this.prisma.refreshSession.update({ where: { id: existing.id }, data: { revokedAt: new Date() } });
+    // Rotate atomically: only one concurrent request may consume a refresh session.
+    const consumed = await this.prisma.refreshSession.updateMany({
+      where: { id: existing.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      data: { revokedAt: new Date() },
+    });
+    if (consumed.count !== 1) {
+      throw new UnauthorizedException('Refresh token has already been used or expired.');
+    }
     return this.createSession(existing.user, meta);
   }
 
@@ -128,11 +135,20 @@ export class AuthService {
   async verifyEmail(token: string) {
     const record = await this.prisma.emailVerificationToken.findUnique({ where: { tokenHash: hashToken(token) } });
     if (!record || record.consumedAt || record.expiresAt <= new Date()) throw new BadRequestException('Verification link is invalid or expired.');
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: record.userId }, data: { emailVerifiedAt: new Date() } }),
-      this.prisma.emailVerificationToken.update({ where: { id: record.id }, data: { consumedAt: new Date() } }),
-      this.prisma.emailVerificationToken.updateMany({ where: { userId: record.userId, id: { not: record.id }, consumedAt: null }, data: { consumedAt: new Date() } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.emailVerificationToken.updateMany({
+        where: { id: record.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Verification link is invalid, expired, or already used.');
+      }
+      await tx.user.update({ where: { id: record.userId }, data: { emailVerifiedAt: new Date() } });
+      await tx.emailVerificationToken.updateMany({
+        where: { userId: record.userId, id: { not: record.id }, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+    });
     return { success: true, emailVerified: true };
   }
 
@@ -156,12 +172,24 @@ export class AuthService {
     const record = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash: hashToken(token) } });
     if (!record || record.consumedAt || record.expiresAt <= new Date()) throw new BadRequestException('Password reset link is invalid or expired.');
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
-      this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { consumedAt: new Date() } }),
-      this.prisma.passwordResetToken.updateMany({ where: { userId: record.userId, id: { not: record.id }, consumedAt: null }, data: { consumedAt: new Date() } }),
-      this.prisma.refreshSession.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: record.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Password reset link is invalid, expired, or already used.');
+      }
+      await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+      await tx.passwordResetToken.updateMany({
+        where: { userId: record.userId, id: { not: record.id }, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      await tx.refreshSession.updateMany({
+        where: { userId: record.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
     return { success: true, message: 'Password updated. Please sign in again.' };
   }
 
