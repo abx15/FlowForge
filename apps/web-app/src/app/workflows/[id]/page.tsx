@@ -93,6 +93,7 @@ export default function WorkflowEditorPage() {
   const [newPrompt, setNewPrompt] = useState('Summarize this information: {{payload}}');
   const [newOutputKey, setNewOutputKey] = useState('aiResult');
   const [error, setError] = useState('');
+  const [staleConflict, setStaleConflict] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -178,12 +179,38 @@ export default function WorkflowEditorPage() {
         body: JSON.stringify({ graph: { nodes, edges, viewport: { x: 0, y: 0, zoom: 1 } }, expectedVersion: workflow.versions?.[0]?.version ?? 1 }),
       });
       const data = await response.json();
+      if (response.status === 409) {
+        setStaleConflict(true);
+        setError('A newer workflow version was saved in another session. Reload the latest version before saving your changes.');
+        return;
+      }
       if (!response.ok) throw new Error(data.message ?? 'Save failed.');
+      setStaleConflict(false);
       setWorkflow((current) => current ? { ...current, status: 'DRAFT', versions: [{ version: data.latestVersion, graph: { nodes, edges } }] } : current);
       setDirty(false);
       setMessage('New draft version saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save workflow.');
+    } finally { setSaving(false); }
+  }
+
+  async function reloadLatestVersion() {
+    if (!workflow || !workspaceId) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch('/api/proxy/workflows/' + workflow.id, { headers: { 'x-workspace-id': workspaceId }, cache: 'no-store' });
+      const data: SavedWorkflow = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not reload the latest workflow.');
+      const graph = data.versions?.[0]?.graph;
+      setNodes(graph?.nodes ?? []);
+      setEdges(graph?.edges ?? []);
+      setWorkflow(data);
+      setDirty(false);
+      setStaleConflict(false);
+      setMessage('Latest saved version loaded. Your unsaved local canvas changes were replaced.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not reload the latest workflow.');
     } finally { setSaving(false); }
   }
 
@@ -418,7 +445,7 @@ export default function WorkflowEditorPage() {
           <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
-      {error && <p className="auth-error editor-alert">{error}</p>}
+      {error && <p className="auth-error editor-alert">{error}{staleConflict && <button className="conflict-reload" onClick={reloadLatestVersion} disabled={saving}>{saving ? 'Reloading…' : 'Reload latest version'}</button>}</p>}
       <div className="editor-body">
         <aside className="node-library">
           <p className="eyebrow">NODE LIBRARY</p>
