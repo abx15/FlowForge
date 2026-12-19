@@ -51,7 +51,7 @@ export default function ExecutionsPage() {
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/"><span>F</span> FlowForge</a><a href="/">Overview</a></header>
+      <header><a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">OBSERVABILITY</p>
         <h1>Execution history</h1>
