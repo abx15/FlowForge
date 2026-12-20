@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AuthService } from './auth.service';
 
@@ -88,4 +88,24 @@ test('updateProfile trims the name and rejects too-short names', async () => {
   assert.equal(saved, 'Ada Lovelace');
   assert.equal(me.name, 'Ada Lovelace');
   await assert.rejects(() => service.updateProfile('user-1', { name: ' a ' }), BadRequestException);
+});
+
+
+test('register maps a concurrent unique-email conflict to HTTP 409', async () => {
+  const duplicate = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+  const { service } = makeService({
+    user: {
+      findUnique: async () => null,
+      create: async () => { throw duplicate; },
+    },
+  });
+  await assert.rejects(
+    () => service.register({
+      email: ' Person@Example.com ',
+      password: 'a-strong-password-123',
+      name: 'Example Person',
+      workspaceName: 'Example Workspace',
+    }, {}),
+    ConflictException,
+  );
 });
