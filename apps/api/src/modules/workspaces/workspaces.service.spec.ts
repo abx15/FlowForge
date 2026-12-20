@@ -38,7 +38,7 @@ test('only owners and admins can list pending invitations', async () => {
   await assert.rejects(() => make('MEMBER').service.listInvitations('u-1', 'w-1'), ForbiddenException);
   const { service, calls } = make('ADMIN');
   await service.listInvitations('u-1', 'w-1');
-  assert.equal(calls['inv.findMany'][0].where.acceptedAt, null);
+  assert.equal(calls['inv.findMany']![0].where.acceptedAt, null);
 });
 
 test('an admin cannot revoke an invitation that grants the admin role', async () => {
@@ -54,7 +54,7 @@ test('the owner cannot leave, other members can', async () => {
   await assert.rejects(() => make('OWNER').service.leave('u-1', 'w-1'), BadRequestException);
   const { service, calls } = make('MEMBER');
   await service.leave('u-1', 'w-1');
-  assert.deepEqual(calls['membership.delete'][0], { where: { id: 'm-1' } });
+  assert.deepEqual(calls['membership.delete']![0], { where: { id: 'm-1' } });
 });
 
 test('rename needs owner/admin and a valid name', async () => {
@@ -62,7 +62,7 @@ test('rename needs owner/admin and a valid name', async () => {
   await assert.rejects(() => make('ADMIN').service.rename('u-1', 'w-1', ' a '), BadRequestException);
   const { service, calls } = make('OWNER');
   await service.rename('u-1', 'w-1', '  New  ');
-  assert.equal(calls['workspace.update'][0].data.name, 'New');
+  assert.equal(calls['workspace.update']![0].data.name, 'New');
 });
 
 test('deleting a workspace is owner-only and requires the exact name', async () => {
@@ -70,5 +70,5 @@ test('deleting a workspace is owner-only and requires the exact name', async () 
   await assert.rejects(() => make('OWNER').service.deleteWorkspace('u-1', 'w-1', 'acme'), BadRequestException);
   const { service, calls } = make('OWNER');
   await service.deleteWorkspace('u-1', 'w-1', 'Acme');
-  assert.equal(calls['workspace.delete'].length, 1);
+  assert.equal(calls['workspace.delete']!.length, 1);
 });
