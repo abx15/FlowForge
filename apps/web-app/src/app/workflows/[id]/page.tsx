@@ -26,6 +26,7 @@ type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceive
 type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
 type CredentialOption = { id: string; name: string; provider: string };
 type SavedWorkflow = {
+  message?: string;
   id: string;
   name: string;
   status: string;
@@ -430,7 +431,7 @@ export default function WorkflowEditorPage() {
   return (
     <main className="editor-shell">
       <header className="editor-top">
-        <a className="auth-brand" href="/"><span>F</span> FlowForge</a>
+        <a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a>
         <div className="editor-title">
           <small>WORKFLOW BUILDER · {workflow?.status ?? 'LOADING'}</small>
           <strong>{workflow?.name ?? 'Loading workflow…'}</strong>

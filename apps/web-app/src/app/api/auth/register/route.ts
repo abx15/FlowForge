@@ -13,8 +13,10 @@ export async function POST(request: NextRequest) {
     user: payload.user, workspaces: payload.workspaces,
     emailVerified: payload.emailVerified, verificationRequired: payload.verificationRequired,
   });
-  const secure = process.env.NODE_ENV === 'production';
-  response.cookies.set('flowforge_access', payload.accessToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 15 * 60 });
-  response.cookies.set('flowforge_refresh', payload.refreshToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
+  if (!payload.verificationRequired) {
+    const secure = process.env.NODE_ENV === 'production';
+    response.cookies.set('flowforge_access', payload.accessToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 15 * 60 });
+    response.cookies.set('flowforge_refresh', payload.refreshToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
+  }
   return response;
 }

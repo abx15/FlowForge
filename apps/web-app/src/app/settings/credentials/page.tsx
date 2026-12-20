@@ -86,7 +86,7 @@ export default function CredentialsPage() {
   const canManage = workspace?.role === 'OWNER' || workspace?.role === 'ADMIN';
   return (
     <main className="workflow-page credential-page">
-      <header><a className="auth-brand" href="/"><span>F</span> FlowForge</a><a href="/">Overview</a></header>
+      <header><a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">WORKSPACE SETTINGS</p>
         <h1>Credential vault</h1>
