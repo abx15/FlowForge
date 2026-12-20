@@ -25,7 +25,7 @@ export class AuthController {
   }
 
   @Post('register') @Throttle({ default: { limit: 5, ttl: 60_000 } }) register(@Body() body: RegisterDto, @Req() req: Request) { return this.auth.register(body, this.meta(req)); }
-  @Post('login') @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) login(@Body() body: LoginDto, @Req() req: Request) { return this.auth.login(body, this.meta(req)); }
+  @Post('login') @Throttle({ default: { limit: 10, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) login(@Body() body: LoginDto, @Req() req: Request) { return this.auth.login(body, this.meta(req)); }
   @Post('refresh') @Throttle({ default: { limit: 20, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) refresh(@Body() body: RefreshDto, @Req() req: Request) { return this.auth.refresh(body.refreshToken, this.meta(req)); }
   @Post('logout') @HttpCode(HttpStatus.OK) logout(@Body() body: RefreshDto) { return this.auth.logoutWithRefreshToken(body.refreshToken); }
   @Post('logout-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logoutAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }

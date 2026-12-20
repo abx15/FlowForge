@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => { if (new URLSearchParams(window.location.search).get('mode') === 'register') setMode('register'); }, []);
+  useEffect(() => { void fetch('/api/warmup').catch(() => undefined); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
