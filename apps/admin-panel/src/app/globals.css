@@ -33,3 +33,68 @@
 .exec-status.failed{background:#fff0ef;color:#b44444}
 .exec-status.running{background:#fff5df;color:#986b1e}
 @media(max-width:850px){.admin aside{display:flex;flex-direction:row;align-items:center;gap:6px;overflow:auto;padding:12px}.admin aside .brand{display:none}.admin aside p,.admin-sidebar-bottom{display:none}.admin aside button{white-space:nowrap}.admin section{padding:24px 16px}.admin header{align-items:flex-start;gap:10px}.admin header h1{font-size:27px}.status{font-size:8px}.queue-grid{grid-template-columns:repeat(3,1fr)}}
+
+
+/* FlowForge Control Room — shared product identity */
+body{background:#f6f9f6;color:#1b3025;font-family:Arial,'DM Sans',sans-serif}
+.admin{grid-template-columns:264px minmax(0,1fr);background:#f6f9f6}
+.admin aside{position:sticky;top:0;height:100vh;padding:27px 18px;background:linear-gradient(165deg,#143b2d,#1b4937 58%,#173d30);border-right:1px solid #244d3b}
+.admin aside .brand{font-family:Arial,sans-serif;letter-spacing:-.5px;color:#f4faf5}
+.admin aside .brand span{display:grid;place-items:center;width:35px;height:35px;padding:0;border-radius:11px;background:#9bd6b1;color:#173d30;font-size:18px;font-weight:800}
+.admin aside .brand small{color:#9bc2aa}
+.admin aside p{margin:42px 10px 12px;color:#91b5a0;font-size:9px;letter-spacing:1.7px}
+.admin aside button{width:100%;padding:12px 13px;border:1px solid transparent;border-radius:9px;color:#bfd1c4;font-size:12px;transition:background .18s,color .18s}
+.admin aside button:hover{background:#ffffff10;color:#fff}
+.admin aside button.active{background:#ffffff17;border-color:#ffffff16;color:#a8e5bf;box-shadow:inset 3px 0 #9bd6b1}
+.admin section{max-width:1520px;padding:48px clamp(20px,4.5vw,68px)}
+.admin header{margin-bottom:30px}
+.admin header small{color:#27805e;font-size:9px;letter-spacing:1.6px}
+.admin h1{font-size:clamp(28px,3vw,38px);letter-spacing:-1.5px;color:#1d3829}
+.admin header p{margin:7px 0 0;color:#829087;font-size:12px}
+.status{border:1px solid #d7eadc;background:#edf7ef;color:#287b55;font-size:9px;letter-spacing:.4px}
+.cards{gap:15px;margin:30px 0 18px}
+.cards article,.panel{border:1px solid #e1ebe2;border-radius:14px;box-shadow:0 7px 24px #173d3007}
+.cards article{position:relative;overflow:hidden;padding:22px}
+.cards article:after{content:'';position:absolute;right:-20px;top:-24px;width:80px;height:80px;border-radius:50%;background:#eaf5ec}
+.cards small{position:relative;z-index:1;color:#849188;font-size:9px;letter-spacing:1px;font-weight:700}
+.cards strong{position:relative;z-index:1;margin:17px 0 7px;color:#1d3b2b;font:800 30px Arial,sans-serif;letter-spacing:-1px}
+.cards span{font-size:10px;color:#8a978e}
+.panel{padding:24px;background:#fff}
+.panel h2{color:#284332;font-size:15px;letter-spacing:-.3px}
+.queue-grid article{border:1px solid #e7eee8;background:#fbfdfb}
+.queue-grid small{color:#829087;font-size:10px}
+.queue-grid b{color:#234b34;font-size:25px}
+.admin table{font-size:11px}
+.admin th{color:#849188;font-size:9px;letter-spacing:1px}
+.admin td{color:#53675a}
+.admin td b{color:#2a4433}
+.admin td select,.admin-login input{background:#fff;border:1px solid #dce8de;border-radius:8px}
+.admin td select:focus-visible,.admin-login input:focus-visible{outline:3px solid #9bd6b1;outline-offset:2px}
+.exec-status{font-size:9px;letter-spacing:.2px}
+.admin-login{background:radial-gradient(circle at 15% 15%,#e5f2e8,transparent 35%),#f6f9f6}
+.admin-login form{border-color:#e1ebe2;border-radius:18px;padding:34px;box-shadow:0 24px 80px #173d3010}
+.admin-login .brand{color:#1d3829}
+.admin-login .brand span{display:grid;place-items:center;width:35px;height:35px;padding:0;border-radius:11px;background:#1d8069;color:#fff}
+.admin-login form>p{color:#27805e}
+.admin-login h1{color:#1d3829;letter-spacing:-1px}
+.admin-login input{padding:13px;font:13px Arial}
+.admin-login input:focus{border-color:#27805e;box-shadow:0 0 0 4px #27805e15}
+.admin-login button{background:#1d8069;box-shadow:0 8px 20px #1d80691c}
+.admin-login button:hover:not(:disabled){background:#176d56}
+.admin-error{border:1px solid #f4d9d6}
+.admin-loading{background:#f6f9f6;color:#4d6b58}
+.admin a:focus-visible,.admin button:focus-visible{outline:3px solid #8dc9a4;outline-offset:3px}
+@media(max-width:850px){
+ .admin{grid-template-columns:1fr}
+ .admin aside{position:sticky;z-index:30;top:0;height:auto;display:flex;flex-direction:row;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:10px 12px;background:#173d30;box-shadow:0 6px 18px #173d3018}
+ .admin aside button{width:auto;flex:none;padding:10px 12px}
+ .admin aside button.active{box-shadow:inset 0 -2px #9bd6b1}
+ .admin section{padding:24px 16px}
+ .cards{gap:10px;margin-top:22px}
+ .cards article{padding:16px}
+ .cards strong{font-size:24px}
+ .panel{padding:17px}
+ .admin header{margin-bottom:22px}
+}
+@media(max-width:480px){.admin header{flex-direction:column}.status{align-self:flex-start}.cards{grid-template-columns:1fr 1fr}.cards article{min-width:0}.cards span{line-height:1.5}.queue-grid{gap:7px}.queue-grid article{padding:11px}.queue-grid b{font-size:20px}.admin-login form{padding:25px 20px}}
+@media(prefers-reduced-motion:reduce){.admin aside button{transition:none}}
