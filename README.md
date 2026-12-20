@@ -14,7 +14,7 @@ FlowForge lets teams connect triggers, data transforms, conditional branches, we
 - **Schedules & Signed Webhooks** — Cron schedules with IANA timezones, transactional claiming, HMAC-SHA256 webhook verification over raw request bodies, timestamp freshness checks, and `Idempotency-Key` deduplication.
 - **Encrypted Credential Vault** — Workspace-scoped secrets encrypted at rest with AES-256-GCM, owner/admin CRUD, masked list responses, and rotation without read-back endpoints.
 - **AI Nodes & Usage Metering** — `ai.generate` node with `{{key}}` template interpolation, server-side key decryption, 30s timeout, monthly token budgets, and usage tracking.
-- **Sandboxed Code Execution** — Isolated `@flowforge/private-service` runtime (`POST /internal/sandbox/execute`) protected by `INTERNAL_SERVICE_SECRET` with payload caps and execution timeouts.
+- **Code Execution (development only)** — The current Node `vm` runner is not a security boundary, so the private-service rejects code execution in production until an OS-isolated runtime is configured.
 - **Multi-Tenant Auth & RBAC** — Argon2id passwords, 15-minute JWT access tokens, SHA-256 hashed rotating refresh sessions in HttpOnly cookies, email verification, password reset, workspace invitations, and workspace roles (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`).
 - **Platform Control Room (`apps/admin-panel`)** — Separate operations console with independent platform roles (`SUPERADMIN`, `PLATFORM_ADMIN`, `ANALYST`, `SUPPORT_AGENT`, `USER`) for inspecting workspaces, users, executions, and platform role assignments.
 
