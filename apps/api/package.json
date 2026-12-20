@@ -11,9 +11,9 @@
     "test": "tsx --test src/modules/auth/auth.service.spec.ts src/modules/workspaces/workspaces.service.spec.ts src/modules/workflows/workflow-graph.spec.ts src/modules/workflows/workflows.service.spec.ts src/modules/schedules/schedules.service.spec.ts src/modules/webhooks/webhook-crypto.spec.ts src/modules/credentials/credential-crypto.spec.ts"
   },
   "dependencies": {
-    "@nestjs/common": "^12.7.1",
-    "@nestjs/core": "^12.7.1",
-    "@nestjs/platform-express": "^12.7.1",
+    "@nestjs/common": "^12.7.2",
+    "@nestjs/core": "^12.7.2",
+    "@nestjs/platform-express": "^12.7.2",
     "@nestjs/config": "^12.1.1",
     "@nestjs/terminus": "^12.2.1",
     "reflect-metadata": "^0.2.2",

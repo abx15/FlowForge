@@ -5,7 +5,7 @@ const nodeSchema = z.object({
   id: z.string().min(1).max(128),
   type: z.string().optional(),
   position: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 const edgeSchema = z.object({
