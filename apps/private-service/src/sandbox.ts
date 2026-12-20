@@ -14,6 +14,11 @@ export type SandboxResponse = {
   durationMs: number;
 };
 
+/** Node's vm module is not a security boundary; keep untrusted code disabled in production. */
+export function isCodeExecutionAllowed(nodeEnv = process.env.NODE_ENV) {
+  return nodeEnv !== 'production';
+}
+
 const MAX_LOGS = 50;
 const MAX_LOG_CHARS = 512;
 
