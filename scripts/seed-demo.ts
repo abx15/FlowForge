@@ -5,10 +5,10 @@ import { randomBytes } from 'node:crypto';
 const prisma = new PrismaClient();
 
 const accounts = [
-  { role: 'SUPERADMIN' as const, email: 'demo.superadmin@flowforge.local', name: 'FlowForge Demo Super Admin' },
-  { role: 'PLATFORM_ADMIN' as const, email: 'demo.platformadmin@flowforge.local', name: 'FlowForge Demo Platform Admin' },
-  { role: 'ANALYST' as const, email: 'demo.analyst@flowforge.local', name: 'FlowForge Demo Analyst' },
-  { role: 'SUPPORT_AGENT' as const, email: 'demo.support@flowforge.local', name: 'FlowForge Demo Support' },
+  { role: 'SUPERADMIN' as const, email: 'demo.superadmin@example.com', name: 'FlowForge Demo Super Admin' },
+  { role: 'PLATFORM_ADMIN' as const, email: 'demo.platformadmin@example.com', name: 'FlowForge Demo Platform Admin' },
+  { role: 'ANALYST' as const, email: 'demo.analyst@example.com', name: 'FlowForge Demo Analyst' },
+  { role: 'SUPPORT_AGENT' as const, email: 'demo.support@example.com', name: 'FlowForge Demo Support' },
 ];
 
 function createPassword() {
