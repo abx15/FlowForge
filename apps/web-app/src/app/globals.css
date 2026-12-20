@@ -113,3 +113,63 @@
 @media(max-width:900px){.marketing-hero{gap:20px;padding-top:55px}.marketing-hero-copy h1{font-size:55px}.marketing-feature-grid{grid-template-columns:repeat(2,1fr)}.marketing-how{gap:35px}.marketing-security{gap:30px}.marketing-cta{margin-inline:22px}}
 @media(max-width:680px){.marketing-nav{height:65px;padding:0 17px}.marketing-nav-links{display:none}.marketing-nav-actions{gap:13px}.marketing-nav-cta{padding:9px 11px}.marketing-brand{font-size:17px}.marketing-brand span{width:31px;height:31px}.marketing-hero{grid-template-columns:1fr;padding:52px 19px 45px;gap:28px}.marketing-hero-copy h1{font-size:49px;letter-spacing:-2.8px}.marketing-lead{font-size:12px}.marketing-hero-actions{gap:13px;flex-wrap:wrap}.marketing-trust{gap:9px}.marketing-trust span{font-size:8px}.marketing-product-preview{padding:20px 5px}.preview-canvas{min-height:300px}.preview-window{transform:none}.preview-float-top{right:-1px}.preview-float-bottom{left:-1px}.marketing-strip{padding:17px 19px;align-items:flex-start;flex-direction:column}.marketing-strip>div{gap:10px}.marketing-features{padding:70px 18px}.marketing-section-heading h2,.marketing-how h2,.marketing-security h2{font-size:34px}.marketing-feature-grid{gap:9px;margin-top:30px}.marketing-feature-card{min-height:190px;padding:17px 13px}.marketing-feature-card h3{font-size:11px}.marketing-feature-card p{font-size:9px}.marketing-how{grid-template-columns:1fr;padding:65px 19px;gap:28px}.marketing-security{grid-template-columns:1fr;padding:65px 19px;gap:22px}.security-points{grid-template-columns:1fr}.marketing-cta{margin:0 14px 45px;padding:27px 20px;align-items:flex-start;flex-direction:column}.marketing-cta h2{font-size:28px}.marketing-footer{padding:22px 18px;flex-wrap:wrap;gap:12px}.marketing-footer>p{order:3;flex-basis:100%}.marketing-footer>small{order:4;flex-basis:100%}.marketing-footer>div{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.marketing-primary,.marketing-feature-card{transition:none}}
+
+
+/* Expanded FlowForge product marketing sections */
+.marketing-feature-grid-expanded{grid-template-columns:repeat(4,minmax(0,1fr))}
+.marketing-feature-grid-expanded .marketing-feature-card{min-height:220px}
+.marketing-use-cases{padding:92px max(28px,calc((100vw - 1184px)/2));background:#f7faf7}
+.marketing-use-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:42px}
+.marketing-use-grid article{padding:24px 21px;min-height:190px;border:1px solid #e3ece4;border-radius:13px;background:#fff}
+.use-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#e8f4ec;color:#21805f;font-size:19px}
+.use-icon-1{background:#eaf2f0;color:#287e70}.use-icon-2{background:#f0edf8;color:#7866a5}.use-icon-3{background:#f5f0e7;color:#a17a37}
+.marketing-use-grid h3{margin:18px 0 8px;font:700 13px Manrope;color:#263c30}
+.marketing-use-grid p{margin:0;color:#849188;font-size:10px;line-height:1.8}
+.marketing-lifecycle{padding:88px max(28px,calc((100vw - 1184px)/2));background:#173d30;color:#f6fbf6}
+.lifecycle-heading{text-align:center}.lifecycle-heading .marketing-eyebrow{justify-content:center;color:#9bd0b2}
+.lifecycle-heading h2{margin:15px 0 12px;font:800 clamp(31px,4vw,45px)/1.12 Manrope;letter-spacing:-1.8px}
+.lifecycle-heading h2 em{font-style:normal;color:#8ed1ac}
+.lifecycle-heading>p:last-child{max-width:520px;margin:0 auto;color:#b7c9bd;font-size:12px;line-height:1.8}
+.lifecycle-track{display:flex;align-items:stretch;gap:10px;margin-top:45px}
+.lifecycle-track article{flex:1;min-width:0;padding:18px 15px;border:1px solid #456556;border-radius:11px;background:#214b3b}
+.lifecycle-track article>b{display:block;margin-bottom:15px;color:#9bd0b2;font-size:9px;letter-spacing:1px}
+.lifecycle-track strong{display:block;margin-bottom:7px;font:700 13px Manrope;color:#fff}
+.lifecycle-track article span{display:block;color:#c0d0c5;font-size:9px;line-height:1.65}
+.lifecycle-track>i{align-self:center;color:#8bc6a4;font-style:normal}
+.marketing-architecture{max-width:1184px;margin:auto;padding:95px 28px}
+.architecture-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:40px}
+.architecture-grid article{padding:25px 22px;border:1px solid #e4ece5;border-radius:13px;background:#fff}
+.architecture-grid article>span{color:#38866b;font-size:8px;font-weight:800;letter-spacing:1.3px}
+.architecture-grid h3{margin:18px 0 9px;font:700 15px Manrope;color:#263c30}
+.architecture-grid p{margin:0;color:#829087;font-size:10px;line-height:1.8}
+.marketing-faq{max-width:900px;margin:auto;padding:45px 28px 95px}
+.faq-list{display:grid;gap:10px;margin-top:35px}
+.faq-list details{padding:18px 20px;border:1px solid #e4ece5;border-radius:11px;background:#fff}
+.faq-list summary{display:flex;justify-content:space-between;gap:18px;cursor:pointer;list-style:none;color:#294234;font:700 12px Manrope}
+.faq-list summary::-webkit-details-marker{display:none}
+.faq-list summary span{color:#258064;font-size:17px;line-height:1}
+.faq-list details[open] summary span{transform:rotate(45deg)}
+.faq-list details p{max-width:720px;margin:13px 0 0;color:#7d8b82;font-size:11px;line-height:1.8}
+@media(max-width:900px){
+ .marketing-feature-grid-expanded,.marketing-use-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lifecycle-track{display:grid;grid-template-columns:1fr 1fr}
+ .lifecycle-track>i{display:none}
+ .architecture-grid{grid-template-columns:1fr}
+}
+@media(max-width:680px){
+ .marketing-use-cases{padding:65px 18px}
+ .marketing-use-grid{grid-template-columns:1fr 1fr;gap:9px;margin-top:28px}
+ .marketing-use-grid article{min-height:175px;padding:17px 13px}
+ .marketing-use-grid h3{font-size:11px}
+ .marketing-use-grid p{font-size:9px}
+ .marketing-lifecycle{padding:65px 19px}
+ .lifecycle-track{grid-template-columns:1fr;gap:8px;margin-top:28px}
+ .lifecycle-track article{padding:14px 16px}
+ .lifecycle-track article>b{margin-bottom:7px}
+ .marketing-architecture{padding:65px 18px}
+ .architecture-grid{gap:9px;margin-top:28px}
+ .marketing-faq{padding:30px 18px 65px}
+ .faq-list{margin-top:28px}
+ .faq-list details{padding:15px}
+ .faq-list summary{font-size:11px}
+}
