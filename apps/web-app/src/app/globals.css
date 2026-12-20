@@ -173,3 +173,22 @@
  .faq-list details{padding:15px}
  .faq-list summary{font-size:11px}
 }
+
+
+/* Accessibility and compact mobile navigation polish */
+.marketing-skip-link{position:fixed;z-index:100;top:12px;left:12px;transform:translateY(-160%);padding:11px 14px;border-radius:9px;background:#173d30;color:#fff;text-decoration:none;font-size:12px;font-weight:700;box-shadow:0 8px 24px #173d3030}
+.marketing-skip-link:focus{transform:translateY(0)}
+.marketing-mobile-menu{display:none;position:relative}
+.marketing-mobile-menu>summary{display:grid;align-content:center;gap:5px;width:40px;height:40px;padding:10px;border:1px solid #e3ebe4;border-radius:10px;background:#fff;cursor:pointer;list-style:none}
+.marketing-mobile-menu>summary::-webkit-details-marker{display:none}
+.marketing-mobile-menu>summary span{display:block;width:18px;height:1.5px;border-radius:2px;background:#315342;transition:transform .18s,opacity .18s}
+.marketing-mobile-menu[open]>summary span:first-child{transform:translateY(6.5px) rotate(45deg)}
+.marketing-mobile-menu[open]>summary span:nth-child(2){opacity:0}
+.marketing-mobile-menu[open]>summary span:last-child{transform:translateY(-6.5px) rotate(-45deg)}
+.marketing-mobile-menu-panel{position:absolute;z-index:20;top:calc(100% + 10px);right:0;display:grid;gap:3px;width:min(280px,calc(100vw - 34px));padding:10px;border:1px solid #e3ebe4;border-radius:13px;background:#fff;box-shadow:0 18px 48px #193d2c18}
+.marketing-mobile-menu-panel a{padding:12px;border-radius:8px;color:#53675a;text-decoration:none;font-size:12px;font-weight:700}
+.marketing-mobile-menu-panel a:hover,.marketing-mobile-menu-panel a:focus-visible{background:#f0f6f1;color:#18765e}
+.marketing-mobile-menu-panel a:last-child{background:#19775d;color:#fff}
+.marketing-shell a:focus-visible,.marketing-mobile-menu summary:focus-visible{outline:3px solid #7ab99a;outline-offset:3px}
+@media(max-width:680px){.marketing-mobile-menu{display:block}.marketing-nav-actions{margin-left:auto}.marketing-nav-actions .marketing-signin{display:none}}
+@media(prefers-reduced-motion:reduce){.marketing-mobile-menu>summary span{transition:none}}
