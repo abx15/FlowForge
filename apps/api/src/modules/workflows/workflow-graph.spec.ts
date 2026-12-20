@@ -70,3 +70,16 @@ test('requires workspace credential and output mapping for AI nodes', () => {
   graph.nodes[1].data.credentialId = 'credential_123';
   assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
 });
+
+
+test('supports legacy seeded node aliases and rejects unknown React Flow node types', () => {
+  const graph = validGraph();
+  graph.nodes[0] = { id: 'trigger', type: 'manual-trigger' };
+  graph.nodes[1] = { id: 'log', type: 'log' };
+  graph.nodes = [graph.nodes[0], graph.nodes[1]];
+  graph.edges = [{ source: 'trigger', target: 'log' }];
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 2);
+
+  graph.nodes[1] = { id: 'unknown', type: 'mystery-node' };
+  assert.throws(() => validateWorkflowGraph(graph), BadRequestException);
+});

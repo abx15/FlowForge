@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateCondition, isConditionEdgeEnabled, orderGraph } from './graph';
+import { evaluateCondition, isConditionEdgeEnabled, orderGraph, resolveNodeType } from './graph';
 
 test('orders a valid workflow DAG', () => {
   const ordered = orderGraph(
@@ -31,4 +31,12 @@ test('routes only the selected condition branch', () => {
   assert.equal(isConditionEdgeEnabled(no, false), true);
   assert.equal(isConditionEdgeEnabled(no, true), false);
   assert.throws(() => isConditionEdgeEnabled({ ...yes, sourceHandle: 'maybe' }, true), /unsupported condition branch/i);
+});
+
+
+test('resolves supported legacy node aliases and rejects unknown types', () => {
+  assert.equal(resolveNodeType({ id: 'trigger', type: 'manual-trigger' }), 'trigger.manual');
+  assert.equal(resolveNodeType({ id: 'log', type: 'log' }), 'output.log');
+  assert.equal(resolveNodeType({ id: 'trigger', type: 'input' }), 'trigger.manual');
+  assert.throws(() => resolveNodeType({ id: 'bad', type: 'mystery-node' }), /unsupported workflow node type/i);
 });

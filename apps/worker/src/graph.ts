@@ -2,6 +2,14 @@ export type GraphNode = { id: string; type?: string; data?: Record<string, unkno
 export type GraphEdge = { id?: string; source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null };
 export type WorkflowGraph = { nodes?: GraphNode[]; edges?: GraphEdge[] };
 
+export function resolveNodeType(node: GraphNode): string {
+  if (typeof node.data?.nodeType === 'string') return node.data.nodeType;
+  if (node.type === 'input' || node.type === 'manual-trigger') return 'trigger.manual';
+  if (node.type === 'default' || node.type === 'output' || node.type === 'log' || !node.type) return 'output.log';
+  if (node.type === 'condition') return 'logic.condition';
+  throw new Error(`Unsupported workflow node type: ${node.type}`);
+}
+
 export function orderGraph(nodes: GraphNode[], edges: GraphEdge[]) {
   if (!nodes.length) throw new Error('Cannot execute an empty workflow.');
   if (nodes.length > 500 || edges.length > 1500) throw new Error('Workflow exceeds the current execution graph limits.');
