@@ -19,7 +19,7 @@ class ResetPasswordDto extends TokenDto { @IsString() @MinLength(10) @MaxLength(
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(private readonly auth: AuthService) { }
   private meta(req: Request) {
     return { userAgent: req.headers['user-agent'], ipAddress: req.ip };
   }

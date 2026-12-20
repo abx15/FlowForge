@@ -12,4 +12,4 @@ if (!jwtSecret) throw new Error('JWT_ACCESS_SECRET must be configured in product
   imports: [PrismaModule, JwtModule.register({ secret: jwtSecret, signOptions: { expiresIn: '15m' } })],
   controllers: [AuthController], providers: [AuthService, AccessTokenGuard], exports: [AccessTokenGuard, JwtModule],
 })
-export class AuthModule {}
+export class AuthModule { }

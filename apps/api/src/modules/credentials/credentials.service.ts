@@ -8,7 +8,7 @@ type CredentialInput = { name?: string; provider?: string; secret?: string };
 
 @Injectable()
 export class CredentialsService {
-  constructor(private readonly prisma: PrismaService, private readonly workspaces: WorkspacesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly workspaces: WorkspacesService) { }
 
   async list(userId: string, workspaceId: string) {
     await this.workspaces.assertMember(userId, workspaceId);
