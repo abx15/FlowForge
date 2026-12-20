@@ -22,8 +22,15 @@ const graphSchema = z.object({
   viewport: z.object({ x: z.number().finite(), y: z.number().finite(), zoom: z.number().positive().finite() }).optional(),
 }).passthrough();
 
-const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
-  typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
+const nodeTypeOf = (node: z.infer<typeof nodeSchema>) => {
+  if (typeof node.data?.nodeType === 'string') return node.data.nodeType;
+  // Support the legacy React Flow aliases used by seeded workflows while
+  // rejecting arbitrary node types instead of silently treating them as logs.
+  if (node.type === 'input' || node.type === 'manual-trigger') return 'trigger.manual';
+  if (node.type === 'default' || node.type === 'output' || node.type === 'log' || !node.type) return 'output.log';
+  if (node.type === 'condition') return 'logic.condition';
+  return node.type;
+};
 
 const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run']);
 const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
