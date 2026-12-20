@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { executeSandboxedCode } from './sandbox';
+import { executeSandboxedCode, isCodeExecutionAllowed } from './sandbox';
 
 function loadLocalEnv(): void {
   try {
@@ -83,6 +83,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url === '/internal/sandbox/execute') {
+    if (!isCodeExecutionAllowed()) {
+      sendJson(res, 503, { message: 'Code execution is disabled in production until an OS-isolated runtime is configured.' });
+      return;
+    }
     if (!isAuthorized(req.headers['x-internal-secret'])) {
       sendJson(res, 401, { message: 'Unauthorized internal request.' });
       return;
