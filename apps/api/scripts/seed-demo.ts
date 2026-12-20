@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@flowforge/database';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 
