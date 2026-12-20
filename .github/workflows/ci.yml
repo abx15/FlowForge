@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @flowforge/database generate
       - name: Apply and validate database migrations
         run: pnpm --filter @flowforge/database migrate:deploy
