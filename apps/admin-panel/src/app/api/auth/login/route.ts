@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { postToApi, setSessionCookies } from '../../../../lib/upstream';
+
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
-  const apiBase = process.env.API_BASE_URL;
-  if (!apiBase) return NextResponse.json({ message: 'API_BASE_URL is not configured.' }, { status: 503 });
-  const body = await request.json();
-  const upstream = await fetch(`${apiBase.replace(/\/$/, '')}/api/v1/auth/login`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store',
-  });
-  const payload = await upstream.json().catch(() => ({ message: 'Authentication service returned an invalid response.' }));
+  const result = await postToApi(request, 'auth/login', 'Authentication service returned an invalid response.');
+  if (!result.ok) return result.response;
+  const { upstream, payload } = result;
   if (!upstream.ok) return NextResponse.json(payload, { status: upstream.status });
   const response = NextResponse.json({ user: payload.user });
-  const secure = process.env.NODE_ENV === 'production';
-  response.cookies.set('flowforge_admin_access', payload.accessToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 15 * 60 });
-  response.cookies.set('flowforge_admin_refresh', payload.refreshToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
+  setSessionCookies(response, payload, { access: 'flowforge_admin_access', refresh: 'flowforge_admin_refresh' });
   return response;
 }

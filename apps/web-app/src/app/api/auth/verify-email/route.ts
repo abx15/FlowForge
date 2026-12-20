@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { postToApi } from '../../../../lib/upstream';
+
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
-  const apiBase = process.env.API_BASE_URL;
-  if (!apiBase) return NextResponse.json({ message: 'API_BASE_URL is not configured.' }, { status: 503 });
-  const body = await request.json();
-  const upstream = await fetch(`${apiBase.replace(/\/$/, '')}/api/v1/auth/verify-email`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store',
-  });
-  const payload = await upstream.json().catch(() => ({ message: 'Unable to verify email.' }));
-  return NextResponse.json(payload, { status: upstream.status });
+  const result = await postToApi(request, 'auth/verify-email', 'Unable to verify email.');
+  if (!result.ok) return result.response;
+  return NextResponse.json(result.payload, { status: result.upstream.status });
 }
