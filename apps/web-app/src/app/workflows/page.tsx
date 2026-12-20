@@ -16,6 +16,9 @@ export default function WorkflowsPage() {
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState('');
 
+  const canEdit = workspace?.role !== 'VIEWER';
+  const canDelete = workspace?.role === 'OWNER' || workspace?.role === 'ADMIN';
+
   async function loadWorkflows(workspaceId: string) {
     const response = await fetch('/api/proxy/workflows', { headers: { 'x-workspace-id': workspaceId }, cache: 'no-store' });
     const data = await response.json();
@@ -74,13 +77,38 @@ export default function WorkflowsPage() {
     finally { setActionId(''); }
   }
 
+  async function duplicate(item: Workflow) {
+    if (!workspace) return;
+    setActionId(item.id); setError('');
+    try {
+      const response = await fetch('/api/proxy/workflows/' + item.id + '/duplicate', { method: 'POST', headers: { 'x-workspace-id': workspace.id } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not duplicate workflow.');
+      setItems((current) => [data, ...current]);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not duplicate workflow.'); }
+    finally { setActionId(''); }
+  }
+
+  async function deletePermanently(item: Workflow) {
+    if (!workspace) return;
+    if (!window.confirm('Permanently delete “' + item.name + '” and its run history? This cannot be undone.')) return;
+    setActionId(item.id); setError('');
+    try {
+      const response = await fetch('/api/proxy/workflows/' + item.id, { method: 'DELETE', headers: { 'x-workspace-id': workspace.id } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not delete workflow.');
+      setItems((current) => current.filter((workflow) => workflow.id !== item.id));
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not delete workflow.'); }
+    finally { setActionId(''); }
+  }
+
   return (
     <main className="workflow-page">
       <header><a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">AUTOMATION</p><h1>Your workflows</h1>
         <p className="auth-muted">Create and manage automations in {workspace?.name ?? 'your workspace'}.</p>
-        <div className="create-row"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Name your workflow" maxLength={100} /><button onClick={create} disabled={busy || name.trim().length < 2}>{busy ? 'Creating…' : '＋ Create workflow'}</button></div>
+        {canEdit ? <div className="create-row"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Name your workflow" maxLength={100} /><button onClick={create} disabled={busy || name.trim().length < 2}>{busy ? 'Creating…' : '＋ Create workflow'}</button></div> : <p className="auth-muted">You have view-only access to this workspace.</p>}
         <div className="workflow-filters"><input aria-label="Search workflows" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name or description" /><select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="ARCHIVED">Archived</option></select></div>
         {error && <p className="auth-error" role="alert">{error}</p>}
         <div className="workflow-list">
@@ -88,9 +116,11 @@ export default function WorkflowsPage() {
             <div className="workflow-summary"><strong>{item.name}</strong><small>{item.description || 'No description'}</small><small>Updated {new Date(item.updatedAt).toLocaleString()}</small></div>
             <span className={'workflow-status status-' + item.status.toLowerCase()}>{item.status}</span>
             <div className="workflow-row-actions"><a href={'/workflows/' + item.id}>Open editor →</a>
-              {item.status === 'ACTIVE' && <button className="workflow-secondary" disabled={actionId === item.id} onClick={() => lifecycleAction(item, 'pause')}>Pause</button>}
-              {item.status === 'PAUSED' && <button className="workflow-secondary" disabled={actionId === item.id} onClick={() => lifecycleAction(item, 'publish')}>Resume</button>}
-              {item.status !== 'ARCHIVED' && <button className="workflow-danger" disabled={actionId === item.id} onClick={() => lifecycleAction(item, 'archive')}>Archive</button>}
+              {canEdit && <button className="workflow-secondary" disabled={actionId === item.id} onClick={() => duplicate(item)}>Duplicate</button>}
+              {canEdit && item.status === 'ACTIVE' && <button className="workflow-secondary" disabled={actionId === item.id} onClick={() => lifecycleAction(item, 'pause')}>Pause</button>}
+              {canEdit && item.status === 'PAUSED' && <button className="workflow-secondary" disabled={actionId === item.id} onClick={() => lifecycleAction(item, 'publish')}>Resume</button>}
+              {canEdit && item.status !== 'ARCHIVED' && <button className="workflow-danger" disabled={actionId === item.id} onClick={() => lifecycleAction(item, 'archive')}>Archive</button>}
+              {canDelete && item.status === 'ARCHIVED' && <button className="workflow-danger" disabled={actionId === item.id} onClick={() => deletePermanently(item)}>Delete permanently</button>}
             </div>
           </article>)}
           {!loading && !filteredItems.length && !error && <p className="auth-muted">{items.length ? 'No workflows match these filters.' : 'No workflows yet. Create your first one above.'}</p>}
