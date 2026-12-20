@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
-import { orderGraph, evaluateCondition, isConditionEdgeEnabled, type WorkflowGraph, type GraphEdge } from './graph';
+import { orderGraph, evaluateCondition, isConditionEdgeEnabled, resolveNodeType, type WorkflowGraph, type GraphEdge } from './graph';
 type ExecutionJob = { executionId: string };
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) throw new Error('REDIS_URL is required by the FlowForge worker.');
@@ -72,9 +72,7 @@ async function execute(job: Job<ExecutionJob>) {
       }
 
       const data = node.data ?? {};
-      const nodeType = typeof data.nodeType === 'string'
-        ? data.nodeType
-        : node.type === 'input' ? 'trigger.manual' : 'output.log';
+      const nodeType = resolveNodeType(node);
       const incomingEdges = incomingByTarget.get(node.id) ?? [];
       const shouldRun = incomingEdges.length === 0 || incomingEdges.some(({ index: edgeIndex }) => activeEdges.has(edgeIndex));
       const stepInput = { state: { ...state }, config: data };
