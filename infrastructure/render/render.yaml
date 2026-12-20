@@ -17,14 +17,18 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
     startCommand: pnpm --filter @flowforge/api start:prod
     healthCheckPath: /health
     autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
+      # Use the pooled Neon URL for application queries.
       - key: DATABASE_URL
+        sync: false
+      # Use the direct Neon URL for Prisma migrations at startup.
+      - key: DIRECT_URL
         sync: false
       - key: REDIS_URL
         fromService:
