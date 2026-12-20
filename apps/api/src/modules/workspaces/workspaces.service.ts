@@ -105,6 +105,8 @@ export class WorkspacesService {
     if (existingUser && await this.prisma.membership.findUnique({ where: { userId_workspaceId: { userId: existingUser.id, workspaceId } } })) {
       throw new BadRequestException('This user is already a workspace member.');
     }
+    // A newer invitation replaces any older pending one for the same email, so stale links stop working.
+    await this.prisma.workspaceInvitation.deleteMany({ where: { workspaceId, email, acceptedAt: null } });
     const token = createToken();
     const invitation = await this.prisma.workspaceInvitation.create({
       data: {
@@ -167,6 +169,52 @@ export class WorkspacesService {
     if (target.role === 'OWNER') throw new ForbiddenException('The workspace owner cannot be removed.');
     if (target.role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the owner can remove an admin.');
     await this.prisma.membership.delete({ where: { id: membershipId } });
+    return { success: true };
+  }
+
+  async listInvitations(userId: string, workspaceId: string) {
+    await this.assertCanManageMembers(userId, workspaceId);
+    return this.prisma.workspaceInvitation.findMany({
+      where: { workspaceId, acceptedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, email: true, role: true, createdAt: true, expiresAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async revokeInvitation(userId: string, workspaceId: string, invitationId: string) {
+    const actor = await this.assertCanManageMembers(userId, workspaceId);
+    const invitation = await this.prisma.workspaceInvitation.findFirst({ where: { id: invitationId, workspaceId, acceptedAt: null } });
+    if (!invitation) throw new NotFoundException('Invitation not found.');
+    if (invitation.role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the owner can revoke an admin invitation.');
+    await this.prisma.workspaceInvitation.delete({ where: { id: invitationId } });
+    return { success: true };
+  }
+
+  async leave(userId: string, workspaceId: string) {
+    const membership = await this.assertMember(userId, workspaceId);
+    if (membership.role === 'OWNER') {
+      throw new BadRequestException('The owner cannot leave the workspace. Delete the workspace instead.');
+    }
+    await this.prisma.membership.delete({ where: { id: membership.id } });
+    return { success: true };
+  }
+
+  async rename(userId: string, workspaceId: string, nameInput: string) {
+    await this.assertCanManageMembers(userId, workspaceId);
+    const name = nameInput.trim();
+    if (name.length < 2) throw new BadRequestException('Workspace name must be at least 2 characters.');
+    return this.prisma.workspace.update({ where: { id: workspaceId }, data: { name }, select: { id: true, name: true, slug: true } });
+  }
+
+  async deleteWorkspace(userId: string, workspaceId: string, confirmName: string) {
+    const membership = await this.assertMember(userId, workspaceId);
+    if (membership.role !== 'OWNER') throw new ForbiddenException('Only the workspace owner can delete the workspace.');
+    const workspace = await this.prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } });
+    if (!workspace) throw new NotFoundException('Workspace not found.');
+    if (confirmName.trim() !== workspace.name) {
+      throw new BadRequestException('Type the exact workspace name to confirm deletion.');
+    }
+    await this.prisma.workspace.delete({ where: { id: workspaceId } });
     return { success: true };
   }
 
