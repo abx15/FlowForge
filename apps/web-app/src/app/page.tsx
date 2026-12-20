@@ -60,19 +60,34 @@ export default function LandingPage() {
           <div className="marketing-hero-actions"><a href="/register" className="marketing-primary">Create your workspace <span>→</span></a><a href="#how-it-works" className="marketing-secondary">See how it works</a></div>
           <div className="marketing-trust"><span><b>✓</b> Visual workflow canvas</span><span><b>✓</b> Versioned publishing</span><span><b>✓</b> Step-level visibility</span></div>
         </div>
-        <div className="marketing-product-preview">
+        <div className="marketing-product-preview" aria-label="Preview of the FlowForge visual workflow editor">
           <div className="preview-glow"/>
           <div className="preview-window">
-            <div className="preview-top"><div className="preview-dots"><i/><i/><i/></div><span>Lead intake workflow</span><b>Published v3</b></div>
-            <div className="preview-canvas"><div className="preview-grid"/>
-              <div className="preview-node preview-trigger"><span>◉</span><div><b>New enquiry</b><small>Webhook trigger</small></div><i>01</i></div>
-              <div className="preview-connector"/>
-              <div className="preview-node preview-condition"><span>⌁</span><div><b>Check lead details</b><small>Logic</small></div><i>02</i></div>
-              <div className="preview-connector"/>
-              <div className="preview-node preview-action"><span>✳</span><div><b>AI-assisted summary</b><small>AI action</small></div><i>03</i></div>
-              <div className="preview-mini-label">WORKFLOW CANVAS <span>● VISUAL BUILDER</span></div>
+            <div className="preview-top">
+              <div className="preview-dots" aria-hidden="true"><i/><i/><i/></div>
+              <span>FlowForge / Workflows / Lead intake</span>
+              <b>Published v3</b>
             </div>
-            <div className="preview-bottom"><span><i/> Version saved</span><span>3 nodes <b>·</b> 1 path</span></div>
+            <div className="preview-editor">
+              <aside className="preview-rail" aria-label="Editor tools"><b>F</b><span>⌘</span><span>◷</span><span>◇</span><span>⚙</span></aside>
+              <div className="preview-editor-main">
+                <div className="preview-editor-toolbar"><div><b>Lead intake workflow</b><small>All changes saved</small></div><span>Run test</span><strong>Publish ↗</strong></div>
+                <div className="preview-workspace">
+                  <div className="preview-workspace-grid"/>
+                  <div className="preview-node preview-trigger"><span>↗</span><div><b>New enquiry</b><small>Webhook trigger</small></div><i>TRIGGER</i></div>
+                  <div className="preview-connector"/>
+                  <div className="preview-node preview-condition"><span>⌁</span><div><b>Check lead details</b><small>Condition · has email</small></div><i>LOGIC</i></div>
+                  <div className="preview-branch"><span>YES</span><span>NO</span></div>
+                  <div className="preview-branch-nodes">
+                    <div className="preview-node preview-action"><span>✳</span><div><b>Summarise with AI</b><small>Generate lead summary</small></div></div>
+                    <div className="preview-node preview-fallback"><span>↗</span><div><b>Review manually</b><small>Send to team queue</small></div></div>
+                  </div>
+                  <div className="preview-canvas-caption"><span>● CANVAS READY</span><span>100% · Fit view</span></div>
+                </div>
+              </div>
+              <aside className="preview-inspector"><small>NODE SETTINGS</small><b>Check lead details</b><p>Continue when the incoming enquiry has the required contact details.</p><span>CONDITION</span><div><i/> Email <b>is present</b></div><div><i/> Company <b>is present</b></div><footer>2 rules · AND</footer></aside>
+            </div>
+            <div className="preview-bottom"><span><i/> Workflow saved</span><span>3 nodes <b>·</b> 2 paths <b>·</b> 1 condition</span></div>
           </div>
           <div className="preview-float preview-float-top"><span>✓</span><div><b>Version published</b><small>Ready for execution</small></div></div>
           <div className="preview-float preview-float-bottom"><span>↗</span><div><b>Execution history</b><small>Inspect each step</small></div></div>
