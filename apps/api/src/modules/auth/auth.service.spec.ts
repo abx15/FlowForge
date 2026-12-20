@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { AuthService } from './auth.service';
 
 const makeService = (overrides: Record<string, any> = {}) => {
@@ -48,4 +49,43 @@ test('password reset rejects an already-consumed token atomically', async () => 
     },
   });
   await assert.rejects(() => service.resetPassword('a-valid-reset-token', 'a-long-enough-password'), BadRequestException);
+});
+
+test('changePassword rejects a wrong current password', async () => {
+  const hash = await argon2.hash('correct-password-1', { type: argon2.argon2id });
+  const { service } = makeService({ user: { findUnique: async () => ({ id: 'user-1', passwordHash: hash }), update: async () => ({}) } });
+  await assert.rejects(() => service.changePassword('user-1', 'session-1', 'wrong-password-1', 'brand-new-password-2'), UnauthorizedException);
+});
+
+test('changePassword rejects reusing the current password', async () => {
+  const hash = await argon2.hash('correct-password-1', { type: argon2.argon2id });
+  const { service } = makeService({ user: { findUnique: async () => ({ id: 'user-1', passwordHash: hash }), update: async () => ({}) } });
+  await assert.rejects(() => service.changePassword('user-1', 'session-1', 'correct-password-1', 'correct-password-1'), BadRequestException);
+});
+
+test('changePassword updates the hash and revokes every other session but keeps the current one', async () => {
+  const hash = await argon2.hash('correct-password-1', { type: argon2.argon2id });
+  let updatedHash = '';
+  let revokeWhere: any;
+  const { service } = makeService({
+    user: { findUnique: async () => ({ id: 'user-1', passwordHash: hash }), update: async ({ data }: any) => { updatedHash = data.passwordHash; return {}; } },
+    refreshSession: { updateMany: async ({ where }: any) => { revokeWhere = where; return { count: 2 }; } },
+  });
+  const result = await service.changePassword('user-1', 'session-1', 'correct-password-1', 'brand-new-password-2');
+  assert.equal(result.success, true);
+  assert.ok(await argon2.verify(updatedHash, 'brand-new-password-2'));
+  assert.deepEqual(revokeWhere.id, { not: 'session-1' });
+  assert.equal(revokeWhere.userId, 'user-1');
+});
+
+test('updateProfile trims the name and rejects too-short names', async () => {
+  let saved = '';
+  const { service } = makeService({ user: {
+    update: async ({ data }: any) => { saved = data.name; return {}; },
+    findUnique: async () => ({ id: 'user-1', email: 'a@b.co', name: 'Ada Lovelace', emailVerifiedAt: null, platformRole: 'USER', createdAt: new Date() }),
+  } });
+  const me = await service.updateProfile('user-1', { name: '  Ada Lovelace  ' });
+  assert.equal(saved, 'Ada Lovelace');
+  assert.equal(me.name, 'Ada Lovelace');
+  await assert.rejects(() => service.updateProfile('user-1', { name: ' a ' }), BadRequestException);
 });
