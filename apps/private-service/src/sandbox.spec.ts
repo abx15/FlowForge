@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeSandboxedCode } from './sandbox';
+import { executeSandboxedCode, isCodeExecutionAllowed } from './sandbox';
 
 test('executes pure transform code and captures logs', () => {
   const res = executeSandboxedCode({
@@ -27,4 +27,11 @@ test('enforces execution timeout on infinite loops', () => {
   });
   assert.equal(res.ok, false);
   assert.match(res.error ?? '', /timed out/i);
+});
+
+
+test('disables Node vm code execution in production', () => {
+  assert.equal(isCodeExecutionAllowed('production'), false);
+  assert.equal(isCodeExecutionAllowed('development'), true);
+  assert.equal(isCodeExecutionAllowed('test'), true);
 });
