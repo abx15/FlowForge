@@ -15,9 +15,9 @@
     "db:deploy": "pnpm --filter @flowforge/database migrate:deploy"
   },
   "devDependencies": {
-    "prettier": "^3.5.0",
-    "turbo": "^2.4.0",
-    "typescript": "^5.7.0"
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=22.0.0"
