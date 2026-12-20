@@ -1,0 +1,42 @@
+# Execution Runtime
+
+FlowForge runs published workflow versions asynchronously via a BullMQ worker process while keeping PostgreSQL as the durable source of truth.
+
+## Runtime Architecture
+
+- Durable BullMQ execution queue with bounded retries and exponential backoff.
+- Persistent `Execution` and `ExecutionStep` records in PostgreSQL (separate records per retry attempt).
+- Step-level input, output, error, order, status, and timestamps.
+- Branch-aware condition routing with explicit skipped-step records.
+- Execution-wide timeout budgets and cooperative cancellation between steps.
+- Workspace-scoped execution history, detail, and cancellation endpoints.
+- Pre-execution graph validation (cycles, dangling edges, duplicate IDs, oversized graphs).
+- Shared DAG utilities in `@flowforge/workflow-engine` with unit tests in both `packages/workflow-engine` and `apps/worker`.
+
+## Supported Node Operations
+
+| Node Type | Behavior |
+|---|---|
+| `trigger.manual` | Starts a manual execution |
+| `data.set` | Writes a JSON value into execution state |
+| `data.get` | Reads a value from execution state and optionally copies it to another key |
+| `logic.condition` | Evaluates safe comparisons (`exists`, `equals`, `not_equals`, `contains`, `greater_than`, `less_than`) |
+| `output.log` | Appends a structured log entry to execution output |
+| `ai.generate` | Executes an OpenAI completion with workspace credentials and token metering |
+| `code.run` | Delegates constrained code execution to `@flowforge/private-service` |
+
+## Runtime Invariants
+
+1. Every execution pins to one immutable `WorkflowVersion`.
+2. Each retry attempt writes separate `ExecutionStep` records so history is never overwritten.
+3. Every history/detail/cancel request is authorized against the workspace boundary.
+4. Cancellation is cooperative for running jobs (halts cleanly at the next step boundary).
+5. PostgreSQL is the durable record; Redis is only queue transport and coordination.
+6. `apps/worker` and the API queue refuse to start without `REDIS_URL`.
+
+## Planned Enhancements
+
+- Replace 2-second detail-page polling with Server-Sent Events (SSE) for realtime updates.
+- Add end-to-end and concurrency tests against live PostgreSQL and Redis.
+- Add dead-letter/recovery handling when Redis state is lost while PostgreSQL records remain queued/running.
+- Expand node-level timeout controls for future async integration nodes.

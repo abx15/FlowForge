@@ -1,28 +1,104 @@
 # Architecture
 
-## Service boundaries
-- Web app: user workspace, visual canvas, execution views.
-- Admin panel: platform operations, separate from tenant UI.
-- API: identity, workspace authorization, workflow persistence, webhook ingress, realtime events.
-- Worker: executes immutable workflow versions from BullMQ.
-- Cron: dispatches due schedules and bounded maintenance tasks.
-- PostgreSQL: durable source of truth.
-- Redis: queue transport, locks, rate limits, and cache only.
+FlowForge is organized as a modular monorepo that separates tenant UIs, platform administration, API ingress, asynchronous execution, scheduling, and sandboxed code evaluation.
 
-## Execution lifecycle
-Trigger -> validate event -> resolve published workflow version -> create execution -> enqueue -> worker evaluates graph -> persist step results -> publish status -> finalize.
+## System Topology
 
-Long-running nodes must never execute inside API request handlers.
+```mermaid
+flowchart TB
+  subgraph Frontends["Frontends (Vercel)"]
+    Web["apps/web-app\nUser Workspace & Editor (:3000)"]
+    Admin["apps/admin-panel\nPlatform Control Room (:3001)"]
+  end
 
-## Invariants
-- Every tenant-owned row is scoped by workspace ID.
-- Published workflow versions are immutable.
-- Every execution references one exact workflow version.
-- Retries are bounded and classified.
-- Secrets are resolved only inside trusted server-side execution paths.
-- User code runs in an isolated runtime with resource limits.
+  subgraph Backend["Backend Services (Render / Node 22)"]
+    API["apps/api\nNestJS 12 REST API (:4000)"]
+    Worker["apps/worker\nBullMQ Execution Consumer"]
+    Cron["apps/cron\nSchedule Runner"]
+    Sandbox["apps/private-service\nIsolated Code Sandbox (:4010)"]
+  end
 
-## Hosting
-Vercel: apps/web-app and apps/admin-panel.
-Render: apps/api, apps/worker, apps/cron, PostgreSQL, Redis.
-Private services are optional, introduced only for a concrete isolation requirement.
+  subgraph Data["Data & Coordination"]
+    PG[("PostgreSQL\nSource of Truth")]
+    Redis[("Redis\nQueues, Locks, Rate Limits")]
+  end
+
+  Web -->|"/api/proxy/*"| API
+  Admin -->|"/api/proxy/*"| API
+  API --> PG
+  API --> Redis
+  API -.->|"x-internal-secret"| Sandbox
+  Worker --> Redis
+  Worker --> PG
+  Cron --> PG
+  Cron --> Redis
+```
+
+## Service Boundaries
+
+| Service | Responsibility | Notes |
+|---|---|---|
+| `apps/web-app` | User authentication, dashboard, React Flow editor, templates, execution views, credential/team/usage settings | Next.js 16 (App Router) with same-origin API proxy and HttpOnly cookies |
+| `apps/admin-panel` | Platform operations console (overview metrics, tenants, users, executions, role assignment) | Separate Next.js 16 app with its own cookie names and API proxy |
+| `apps/api` | Identity, sessions, workspace/platform RBAC, workflow CRUD & validation, schedules, webhook ingress, credentials, AI usage | NestJS 12; never runs long-running nodes inside request handlers |
+| `apps/worker` | Consumes BullMQ jobs, executes immutable workflow versions, records per-step attempts, decrypts credentials server-side | Independent process; refuses to start without `REDIS_URL` |
+| `apps/cron` | Evaluates due schedules and triggers bounded maintenance tasks | Can also be invoked via GitHub Actions calling `POST /api/v1/schedules/dispatch` |
+| `apps/private-service` | Executes constrained JavaScript transform snippets in an isolated HTTP service | Optional in free-tier dev; protected by `INTERNAL_SERVICE_SECRET` |
+| `packages/database` | Prisma schema (`6.19.3`), migrations, and exported client | Shared by API, worker, and cron |
+| `packages/workflow-engine` | DAG topological ordering, condition evaluation, and `{{key}}` template interpolation | Pure TypeScript shared package |
+
+## Execution Lifecycle
+
+```mermaid
+sequenceDiagram
+  participant T as Trigger (Manual / Cron / Webhook)
+  participant A as apps/api
+  participant P as PostgreSQL
+  participant R as Redis (BullMQ)
+  participant W as apps/worker
+
+  T->>A: Request / signed event
+  A->>A: Validate payload & workspace access
+  A->>P: Resolve immutable published WorkflowVersion
+  A->>P: Create Execution record (QUEUED)
+  A->>R: Enqueue execution job
+  R->>W: Deliver job
+  W->>P: Verify cancellation status & load graph
+  loop Each topological node (branch-aware)
+    W->>P: Persist ExecutionStep (attempt, input, output, status)
+  end
+  W->>P: Finalize Execution status & timestamps
+```
+
+## Core Data Model
+
+The Prisma schema (`packages/database/prisma/schema.prisma`) groups tables into five domains:
+
+- **Identity & Sessions**: `User`, `RefreshSession`, `EmailVerificationToken`, `PasswordResetToken` (`PlatformRole` enum)
+- **Workspaces & RBAC**: `Workspace`, `Membership`, `WorkspaceInvitation` (`WorkspaceRole` enum)
+- **Workflows**: `Workflow`, `WorkflowVersion` (`WorkflowStatus` enum)
+- **Executions**: `Execution`, `ExecutionStep` (`ExecutionStatus`, `ExecutionStepStatus` enums)
+- **Automation, Secrets & AI**: `WorkflowSchedule`, `WorkflowScheduleRun`, `WebhookEndpoint`, `WebhookDelivery`, `WorkspaceCredential`, `AIUsageRecord`
+
+## Architectural Invariants
+
+1. **Tenant Isolation**: Every tenant-owned row is scoped by `workspaceId` and enforced by API guards and services.
+2. **Immutable Versions**: Published `WorkflowVersion` records are never mutated; edits create a new draft version.
+3. **Version-Pinned Runs**: Every `Execution` references one exact `WorkflowVersion`.
+4. **Separate Durable & Ephemeral State**: PostgreSQL is the durable source of truth; Redis holds only queues, locks, rate limits, and short-lived coordination.
+5. **Bounded Retries & Timeouts**: Retries use exponential backoff and write separate step records per attempt.
+6. **Server-Side Secret Resolution**: Provider credentials and webhook secrets are decrypted only inside trusted backend paths, never returned to browsers or written to logs.
+7. **Isolated Code Execution**: User-supplied code never executes inside the API process or ordinary worker loop.
+
+## Hosting Topology
+
+- **Vercel**: `apps/web-app` and `apps/admin-panel` as separate projects.
+- **Render**: `apps/api` and Redis (`flowforge-redis`) defined in [`infrastructure/render/render.yaml`](../../infrastructure/render/render.yaml).
+- **PostgreSQL**: Neon PostgreSQL (with `DATABASE_URL` and `DIRECT_URL` for migrations).
+- **Scheduled Dispatch**: GitHub Actions workflow calling the protected API dispatch endpoint every 10 minutes on the free tier.
+
+## Related Docs
+
+- [Platform Administration](platform-administration.md)
+- [ADR 0001 — Monorepo & Modular Runtime](../decisions/0001-monorepo-and-modular-runtime.md)
+- [Security Baseline](../security/README.md)
