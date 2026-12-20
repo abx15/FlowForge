@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
@@ -127,5 +127,39 @@ export class WorkflowsService {
       await tx.workflow.update({ where: { id: workflowId }, data: { status: 'DRAFT' } });
       return { version: created.version, graph: created.graph, status: 'DRAFT' };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  /** Copies the latest graph into a brand-new DRAFT workflow (no schedules, webhooks or history). */
+  async duplicate(userId: string, workspaceId: string, workflowId: string) {
+    await this.workspaces.assertCanEdit(userId, workspaceId);
+    const source = await this.get(userId, workspaceId, workflowId);
+    const latest = source.versions[0];
+    const name = `${source.name}`.slice(0, 91).trimEnd() + ' (copy)';
+    return this.prisma.workflow.create({
+      data: {
+        workspaceId, name, description: source.description,
+        versions: { create: { version: 1, graph: (latest?.graph ?? emptyGraph) as object } },
+      },
+      include: { versions: true },
+    });
+  }
+
+  /** Permanently deletes an ARCHIVED workflow. Only owners and admins may do this. */
+  async remove(userId: string, workspaceId: string, workflowId: string) {
+    const membership = await this.workspaces.assertMember(userId, workspaceId);
+    if (membership.role !== 'OWNER' && membership.role !== 'ADMIN') {
+      throw new ForbiddenException('Only workspace owners and admins can permanently delete workflows.');
+    }
+    const workflow = await this.prisma.workflow.findFirst({ where: { id: workflowId, workspaceId }, select: { id: true, status: true } });
+    if (!workflow) throw new NotFoundException('Workflow not found.');
+    if (workflow.status !== 'ARCHIVED') {
+      throw new BadRequestException('Archive the workflow before deleting it permanently.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // Executions reference versions without a cascade, so remove them first (steps cascade from executions).
+      await tx.execution.deleteMany({ where: { workflowVersion: { workflowId } } });
+      await tx.workflow.delete({ where: { id: workflowId } });
+    });
+    return { success: true };
   }
 }
