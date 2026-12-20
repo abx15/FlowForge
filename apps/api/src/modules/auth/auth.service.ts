@@ -23,14 +23,24 @@ export class AuthService {
     }
     const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
     const slugBase = input.workspaceName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'workspace';
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({ data: { email, name: input.name.trim(), passwordHash } });
-      const workspace = await tx.workspace.create({
-        data: { name: input.workspaceName.trim(), slug: `${slugBase}-${randomUUID().slice(0, 8)}`, ownerId: created.id },
+    let user: any;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({ data: { email, name: input.name.trim(), passwordHash } });
+        const workspace = await tx.workspace.create({
+          data: { name: input.workspaceName.trim(), slug: `${slugBase}-${randomUUID().slice(0, 8)}`, ownerId: created.id },
+        });
+        await tx.membership.create({ data: { userId: created.id, workspaceId: workspace.id, role: 'OWNER' } });
+        return { ...created, memberships: [{ workspace, role: 'OWNER' }] };
       });
-      await tx.membership.create({ data: { userId: created.id, workspaceId: workspace.id, role: 'OWNER' } });
-      return { ...created, memberships: [{ workspace, role: 'OWNER' }] };
-    });
+    } catch (error) {
+      // The preflight lookup improves the common path; the unique index remains
+      // authoritative when two registrations race for the same email address.
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        throw new ConflictException('An account with this email already exists.');
+      }
+      throw error;
+    }
     const verificationToken = await this.createVerificationToken(user.id);
     await this.sendEmail(email, 'Verify your FlowForge email', this.verificationUrl(verificationToken));
     const session = await this.createSession(user, meta);
