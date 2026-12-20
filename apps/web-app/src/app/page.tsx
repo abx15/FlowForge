@@ -1,20 +1,129 @@
 const features = [
-  { icon: '⌘', title: 'Visual workflow builder', text: 'Connect triggers, logic, and actions on a clear canvas. Design the flow before it runs.' },
-  { icon: '↗', title: 'Reliable execution', text: 'Run workflows through a queue-backed engine with retries and step-level history.' },
-  { icon: '◇', title: 'Secure credentials', text: 'Keep provider keys in an encrypted workspace vault instead of hardcoding secrets.' },
-  { icon: '✳', title: 'AI where it helps', text: 'Add AI-powered steps to workflows and keep usage visible with workspace limits.' },
+  { icon: '⌘', title: 'Visual workflow builder', text: 'Map a process on a canvas. Arrange triggers, conditions and actions, then shape the path your work should follow.' },
+  { icon: '↗', title: 'Queue-backed execution', text: 'Run published workflow versions through a queue-backed runtime instead of relying on a fragile chain of browser requests.' },
+  { icon: '◷', title: 'Execution visibility', text: 'Inspect execution status and step-level history to understand what ran, what failed and where to investigate.' },
+  { icon: '◇', title: 'Encrypted credentials', text: 'Store workspace provider secrets in an encrypted vault. Keep sensitive values out of workflow definitions.' },
+  { icon: '✳', title: 'AI-powered steps', text: 'Add AI-assisted actions to workflows and track token usage against workspace limits.' },
+  { icon: '⌁', title: 'Webhooks and schedules', text: 'Start workflows from signed webhook requests or configured schedules, with delivery and run records.' },
+  { icon: '▤', title: 'Version-aware publishing', text: 'Keep drafts separate from published versions so executions can reference a known workflow definition.' },
+  { icon: '◎', title: 'Workspace controls', text: 'Organise work in workspaces with owner, admin, member and viewer access levels.' },
 ];
+
+const workflowSteps = [
+  { number: '01', title: 'Choose a trigger', text: 'Start manually, receive a webhook, or configure a schedule for a workflow.' },
+  { number: '02', title: 'Build the logic', text: 'Arrange nodes on the visual canvas and connect the path your process should take.' },
+  { number: '03', title: 'Configure actions', text: 'Set inputs, connect encrypted workspace credentials and add AI-assisted steps where useful.' },
+  { number: '04', title: 'Validate and publish', text: 'Save your work and publish a version that can be used by new executions.' },
+  { number: '05', title: 'Run and inspect', text: 'Follow execution status and review step-level history when you need to troubleshoot.' },
+];
+
+const useCases = [
+  { icon: '↳', title: 'Lead and enquiry routing', text: 'Receive a webhook, check incoming details and route the next action to the right process.' },
+  { icon: '▦', title: 'Operations workflows', text: 'Connect recurring operational steps and reduce manual hand-offs between people and tools.' },
+  { icon: '✳', title: 'AI-assisted processes', text: 'Use AI steps for supported generation tasks while keeping credentials and usage inside the workspace.' },
+  { icon: '◷', title: 'Scheduled processes', text: 'Run time-based workflows for recurring checks, reminders and routine data operations.' },
+];
+
+const faqs = [
+  { q: 'What is FlowForge?', a: 'FlowForge is a visual workflow automation platform. It helps teams design workflows, publish versions, run automated processes and inspect execution history from one workspace.' },
+  { q: 'Do I need to write code to build a workflow?', a: 'The visual editor is designed around connecting nodes on a canvas. Advanced integrations and custom execution capabilities are being expanded as the platform develops.' },
+  { q: 'How do workflows start?', a: 'The current platform includes manual execution, signed webhook endpoints and scheduled workflow dispatch. Available trigger options can vary by workflow configuration.' },
+  { q: 'Can I use AI in a workflow?', a: 'Yes. FlowForge includes OpenAI-powered generation capabilities, encrypted credential storage and workspace-level monthly token usage limits.' },
+  { q: 'How can I troubleshoot a failed run?', a: 'Open the execution record and inspect its status and step-level history. The execution engine is designed around queue-backed processing and retry handling.' },
+  { q: 'Are team collaboration features available?', a: 'Workspace membership and role-based access are available. Real-time collaborative editing is still being developed and is not presented as a released feature.' },
+];
+
 export default function LandingPage() {
- return <main className="marketing-shell">
-  <nav className="marketing-nav"><a className="marketing-brand" href="/"><span>F</span> FlowForge</a><div className="marketing-nav-links"><a href="#features">Platform</a><a href="#how-it-works">How it works</a><a href="#security">Security</a></div><div className="marketing-nav-actions"><a className="marketing-signin" href="/login">Sign in</a><a className="marketing-nav-cta" href="/register">Get started <span>↗</span></a></div></nav>
-  <section className="marketing-hero"><div className="marketing-hero-copy"><p className="marketing-eyebrow"><i/> VISUAL AUTOMATION FOR TEAMS</p><h1>Make work flow.<br/><em>Not pile up.</em></h1><p className="marketing-lead">Build dependable workflows that connect your tools, move information, and take repetitive work off your plate.</p><div className="marketing-hero-actions"><a href="/register" className="marketing-primary">Create your workspace <span>→</span></a><a href="/login" className="marketing-secondary">Sign in to FlowForge</a></div><div className="marketing-trust"><span><b>✓</b> Visual workflow design</span><span><b>✓</b> Execution visibility</span><span><b>✓</b> Workspace controls</span></div></div>
-   <div className="marketing-product-preview"><div className="preview-glow"/><div className="preview-window"><div className="preview-top"><div className="preview-dots"><i/><i/><i/></div><span>Untitled workflow</span><b>Draft</b></div><div className="preview-canvas"><div className="preview-grid"/><div className="preview-node preview-trigger"><span>◉</span><div><b>New event</b><small>Trigger</small></div><i>01</i></div><div className="preview-connector"/><div className="preview-node preview-condition"><span>⌁</span><div><b>Check condition</b><small>Logic</small></div><i>02</i></div><div className="preview-connector"/><div className="preview-node preview-action"><span>✳</span><div><b>Run an action</b><small>Automation</small></div><i>03</i></div><div className="preview-mini-label">WORKFLOW CANVAS <span>● LIVE PREVIEW</span></div></div><div className="preview-bottom"><span><i/> All changes saved</span><span>3 steps <b>·</b> 1 path</span></div></div><div className="preview-float preview-float-top"><span>✓</span><div><b>Workflow ready</b><small>Versioned and saved</small></div></div><div className="preview-float preview-float-bottom"><span>↗</span><div><b>Execution history</b><small>See every step</small></div></div></div>
-  </section>
-  <section className="marketing-strip"><span>ONE WORKSPACE FOR YOUR AUTOMATIONS</span><div><b>Design</b><i/> <b>Connect</b><i/> <b>Run</b><i/> <b>Observe</b></div></section>
-  <section className="marketing-features" id="features"><div className="marketing-section-heading"><p className="marketing-eyebrow">THE FLOWFORGE PLATFORM</p><h2>Everything your workflows<br/>need to <em>keep moving.</em></h2><p>From the first trigger to the final result, keep your automation lifecycle in one thoughtful workspace.</p></div><div className="marketing-feature-grid">{features.map((feature,i)=><article className="marketing-feature-card" key={feature.title}><span className={'marketing-feature-icon feature-icon-'+i}>{feature.icon}</span><h3>{feature.title}</h3><p>{feature.text}</p><span className="feature-card-arrow">↗</span></article>)}</div></section>
-  <section className="marketing-how" id="how-it-works"><div><p className="marketing-eyebrow">A CLEARER WAY TO AUTOMATE</p><h2>From idea to<br/><em>in motion.</em></h2><p>Start with a simple process. Add the logic you need. Publish when you’re ready and follow every execution.</p><a href="/register" className="marketing-text-link">Build your first workflow <span>→</span></a></div><div className="marketing-steps"><article><b>01</b><div><h3>Map the process</h3><p>Choose a trigger and arrange your workflow on the visual canvas.</p></div><span>⌘</span></article><article><b>02</b><div><h3>Connect the actions</h3><p>Configure logic, credentials, and AI steps in one place.</p></div><span>◇</span></article><article><b>03</b><div><h3>Publish with confidence</h3><p>Save versions, run the workflow, and inspect its execution history.</p></div><span>↗</span></article></div></section>
-  <section className="marketing-security" id="security"><div><p className="marketing-eyebrow">BUILT WITH CONTROL IN MIND</p><h2>Your workflows.<br/><em>Your workspace.</em></h2><p>Workspace roles, encrypted credentials, version history, and execution visibility help keep automation manageable as your team grows.</p></div><div className="security-points"><span><b>✓</b> Workspace-based access</span><span><b>✓</b> Encrypted credential storage</span><span><b>✓</b> Version-aware workflow publishing</span><span><b>✓</b> Step-level execution history</span></div></section>
-  <section className="marketing-cta"><div><p className="marketing-eyebrow">READY WHEN YOU ARE</p><h2>Give repetitive work<br/>a better <em>way forward.</em></h2><p>Create a workspace and start designing your first automation.</p></div><a href="/register" className="marketing-primary">Get started with FlowForge <span>→</span></a></section>
-  <footer className="marketing-footer"><a className="marketing-brand" href="/"><span>F</span> FlowForge</a><p>Make work flow. Thoughtful automation for teams.</p><div><a href="/login">Sign in</a><a href="/register">Create account</a></div><small>© 2026 FlowForge. All rights reserved.</small></footer>
- </main>;
+  return (
+    <main className="marketing-shell">
+      <nav className="marketing-nav">
+        <a className="marketing-brand" href="/"><span>F</span> FlowForge</a>
+        <div className="marketing-nav-links">
+          <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="#use-cases">Use cases</a><a href="#security">Security</a>
+        </div>
+        <div className="marketing-nav-actions"><a className="marketing-signin" href="/login">Sign in</a><a className="marketing-nav-cta" href="/register">Get started <span>↗</span></a></div>
+      </nav>
+
+      <section className="marketing-hero">
+        <div className="marketing-hero-copy">
+          <p className="marketing-eyebrow"><i/> VISUAL WORKFLOW AUTOMATION</p>
+          <h1>Turn busywork<br/>into <em>workflows.</em></h1>
+          <p className="marketing-lead">Design the process once. Connect triggers, logic, AI-assisted actions and schedules. Then run, track and improve the work from one clear workspace.</p>
+          <div className="marketing-hero-actions"><a href="/register" className="marketing-primary">Create your workspace <span>→</span></a><a href="#how-it-works" className="marketing-secondary">See how it works</a></div>
+          <div className="marketing-trust"><span><b>✓</b> Visual workflow canvas</span><span><b>✓</b> Versioned publishing</span><span><b>✓</b> Step-level visibility</span></div>
+        </div>
+        <div className="marketing-product-preview">
+          <div className="preview-glow"/>
+          <div className="preview-window">
+            <div className="preview-top"><div className="preview-dots"><i/><i/><i/></div><span>Lead intake workflow</span><b>Published v3</b></div>
+            <div className="preview-canvas"><div className="preview-grid"/>
+              <div className="preview-node preview-trigger"><span>◉</span><div><b>New enquiry</b><small>Webhook trigger</small></div><i>01</i></div>
+              <div className="preview-connector"/>
+              <div className="preview-node preview-condition"><span>⌁</span><div><b>Check lead details</b><small>Logic</small></div><i>02</i></div>
+              <div className="preview-connector"/>
+              <div className="preview-node preview-action"><span>✳</span><div><b>AI-assisted summary</b><small>AI action</small></div><i>03</i></div>
+              <div className="preview-mini-label">WORKFLOW CANVAS <span>● VISUAL BUILDER</span></div>
+            </div>
+            <div className="preview-bottom"><span><i/> Version saved</span><span>3 nodes <b>·</b> 1 path</span></div>
+          </div>
+          <div className="preview-float preview-float-top"><span>✓</span><div><b>Version published</b><small>Ready for execution</small></div></div>
+          <div className="preview-float preview-float-bottom"><span>↗</span><div><b>Execution history</b><small>Inspect each step</small></div></div>
+        </div>
+      </section>
+
+      <section className="marketing-strip"><span>FROM PROCESS TO PROGRESS</span><div><b>Design</b><i/> <b>Configure</b><i/> <b>Publish</b><i/> <b>Observe</b></div></section>
+
+      <section className="marketing-features" id="platform">
+        <div className="marketing-section-heading"><p className="marketing-eyebrow">THE FLOWFORGE PLATFORM</p><h2>One place to build,<br/>run and <em>understand.</em></h2><p>FlowForge brings the key parts of workflow automation together, from the visual canvas to execution records and workspace controls.</p></div>
+        <div className="marketing-feature-grid marketing-feature-grid-expanded">
+          {features.map((feature,i)=><article className="marketing-feature-card" key={feature.title}><span className={'marketing-feature-icon feature-icon-'+(i%4)}>{feature.icon}</span><h3>{feature.title}</h3><p>{feature.text}</p><span className="feature-card-arrow">↗</span></article>)}
+        </div>
+      </section>
+
+      <section className="marketing-how" id="how-it-works">
+        <div><p className="marketing-eyebrow">HOW FLOWFORGE WORKS</p><h2>From first idea<br/>to <em>everyday flow.</em></h2><p>Build a process visually, publish a version and let the execution runtime handle the run. Keep the journey understandable at every step.</p><a href="/register" className="marketing-text-link">Build your first workflow <span>→</span></a></div>
+        <div className="marketing-steps">
+          {workflowSteps.map(step=><article key={step.number}><b>{step.number}</b><div><h3>{step.title}</h3><p>{step.text}</p></div><span>↗</span></article>)}
+        </div>
+      </section>
+
+      <section className="marketing-use-cases" id="use-cases">
+        <div className="marketing-section-heading"><p className="marketing-eyebrow">WHAT CAN YOU AUTOMATE?</p><h2>Make repeatable work<br/>feel <em>less repetitive.</em></h2><p>Start with a clear process and use workflow automation to reduce manual steps and improve visibility.</p></div>
+        <div className="marketing-use-grid">{useCases.map((item,i)=><article key={item.title}><span className={'use-icon use-icon-'+i}>{item.icon}</span><h3>{item.title}</h3><p>{item.text}</p></article>)}</div>
+      </section>
+
+      <section className="marketing-lifecycle">
+        <div className="lifecycle-heading"><p className="marketing-eyebrow">THE WORKFLOW LIFECYCLE</p><h2>Every run has<br/><em>a clear story.</em></h2><p>FlowForge separates designing a workflow from executing it, so teams can understand what is being run and inspect what happened.</p></div>
+        <div className="lifecycle-track">
+          <article><b>01</b><strong>Draft</strong><span>Design and edit the graph.</span></article><i>→</i>
+          <article><b>02</b><strong>Publish</strong><span>Create a version for execution.</span></article><i>→</i>
+          <article><b>03</b><strong>Queue</strong><span>Dispatch work to the runtime.</span></article><i>→</i>
+          <article><b>04</b><strong>Execute</strong><span>Process workflow steps.</span></article><i>→</i>
+          <article><b>05</b><strong>Observe</strong><span>Review status and step history.</span></article>
+        </div>
+      </section>
+
+      <section className="marketing-security" id="security">
+        <div><p className="marketing-eyebrow">CONTROL BUILT INTO THE PLATFORM</p><h2>Automation with<br/><em>guardrails.</em></h2><p>As workflows become important to everyday operations, access, credentials and execution records need to stay understandable and protected.</p></div>
+        <div className="security-points"><span><b>✓</b> Workspace-based access roles</span><span><b>✓</b> Encrypted credential storage</span><span><b>✓</b> Signed webhook support</span><span><b>✓</b> Version-aware execution</span><span><b>✓</b> Workspace AI usage limits</span><span><b>✓</b> Step-level execution history</span></div>
+      </section>
+
+      <section className="marketing-architecture">
+        <div className="marketing-section-heading"><p className="marketing-eyebrow">UNDER THE HOOD</p><h2>A focused stack for<br/><em>reliable automation.</em></h2><p>FlowForge uses a clear separation between the interface, API, persistent data and execution runtime.</p></div>
+        <div className="architecture-grid">
+          <article><span>01 / EXPERIENCE</span><h3>Visual workspace</h3><p>Next.js interface and workflow canvas for designing, publishing and observing automations.</p></article>
+          <article><span>02 / CONTROL PLANE</span><h3>API and data</h3><p>NestJS API with PostgreSQL and Prisma for identity, workspaces, workflow definitions and execution records.</p></article>
+          <article><span>03 / EXECUTION</span><h3>Queue and workers</h3><p>Redis and BullMQ coordinate background execution, while scheduled dispatch is designed to run on a free-compatible schedule.</p></article>
+        </div>
+      </section>
+
+      <section className="marketing-faq">
+        <div className="marketing-section-heading"><p className="marketing-eyebrow">GOOD TO KNOW</p><h2>Frequently asked<br/><em>questions.</em></h2></div>
+        <div className="faq-list">{faqs.map((faq,i)=><details key={faq.q} open={i===0}><summary>{faq.q}<span>+</span></summary><p>{faq.a}</p></details>)}</div>
+      </section>
+
+      <section className="marketing-cta"><div><p className="marketing-eyebrow">START WITH ONE WORKFLOW</p><h2>Make room for<br/><em>better work.</em></h2><p>Create a workspace and turn a repeatable process into a workflow.</p></div><a href="/register" className="marketing-primary">Get started with FlowForge <span>→</span></a></section>
+      <footer className="marketing-footer"><a className="marketing-brand" href="/"><span>F</span> FlowForge</a><p>Visual workflow automation for teams.</p><div><a href="#platform">Platform</a><a href="#security">Security</a><a href="/login">Sign in</a><a href="/register">Create account</a></div><small>© 2026 FlowForge. All rights reserved.</small></footer>
+    </main>
+  );
 }
