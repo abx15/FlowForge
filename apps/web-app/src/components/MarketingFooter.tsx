@@ -6,12 +6,7 @@ export function MarketingFooter() {
       <div className="ff-footer-inner">
         <div className="ff-footer-brand">
           <Link className="marketing-brand" href="/">
-            <span className="marketing-brand-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path d="M6 5h12v3.2H9.6v3.1h6.8v3.2H9.6V19H6V5Z" fill="currentColor" />
-              </svg>
-            </span>
-            <span>FlowForge</span>
+            <img className="brand-logo" src="/logo.png" alt="FlowForge" />
           </Link>
           <p>
             Visual workflow automation with immutable versions, queue-backed execution, encrypted credentials, and step-level observability.

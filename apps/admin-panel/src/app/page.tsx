@@ -171,7 +171,7 @@ export default function AdminPage() {
   if (loading) {
     return (
       <main className="admin-loading" role="status" aria-live="polite">
-        <span className="admin-loading-mark">F</span>
+        <img className="brand-img" src="/icon.png" alt="FlowForge" />
         <p>Connecting to FlowForge Control Room…</p>
       </main>
     );
@@ -183,7 +183,7 @@ export default function AdminPage() {
         <section className="admin-auth-showcase" aria-label="Platform security overview">
           <div className="admin-showcase-grid" aria-hidden="true" />
           <div className="admin-showcase-brand">
-            <span className="brand-mark">F</span>
+            <img className="brand-img" src="/icon.png" alt="" />
             <div>
               <strong>FlowForge</strong>
               <small>CONTROL ROOM</small>
@@ -224,7 +224,7 @@ export default function AdminPage() {
         <section className="admin-auth-panel">
           <div className="admin-auth-card">
             <div className="admin-mobile-brand">
-              <span className="brand-mark">F</span>
+              <img className="brand-img" src="/icon.png" alt="" />
               <strong>FlowForge Control Room</strong>
             </div>
 
@@ -304,7 +304,7 @@ export default function AdminPage() {
   return (
     <main className="admin">
       <aside aria-label="Control Room sidebar">
-        <div className="brand"><span>F</span> FlowForge <small>CONTROL ROOM</small></div>
+        <div className="brand"><img className="brand-img" src="/icon.png" alt="" /> FlowForge <small>CONTROL ROOM</small></div>
         <p>PLATFORM</p>
         {(['overview', 'workspaces', 'users', 'executions'] as Tab[]).map((item) => (
           <button key={item} className={tab === item ? 'active' : ''} onClick={() => selectTab(item)}>

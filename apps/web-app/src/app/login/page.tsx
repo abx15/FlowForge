@@ -61,7 +61,7 @@ export default function LoginPage() {
   return (
     <main className="auth-experience">
       <section className="auth-story">
-        <a className="auth-story-brand" href="/"><span>F</span> FlowForge</a>
+        <a className="auth-story-brand" href="/"><img className="brand-logo" src="/logo.png" alt="FlowForge" /></a>
         <div className="auth-story-content">
           <p className="auth-story-kicker"><i /> THE WORKFLOW PLATFORM</p>
           <h1>Less busywork.<br /><em>More momentum.</em></h1>
@@ -75,7 +75,7 @@ export default function LoginPage() {
       <section className="auth-panel">
         <div className="auth-panel-top"><span>Already have a workspace?</span><button type="button" onClick={() => changeMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Create account' : 'Sign in'} <span>↗</span></button></div>
         <div className="auth-form-wrap">
-          <div className="auth-mobile-brand"><span>F</span> FlowForge</div>
+          <div className="auth-mobile-brand"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</div>
           <p className="auth-eyebrow">{mode === 'login' ? 'WELCOME BACK' : 'GET STARTED'}</p>
           <h2>{mode === 'login' ? 'Sign in to FlowForge' : 'Create your workspace'}</h2>
           <p className="auth-subtitle">{mode === 'login' ? 'Pick up where you left off. Your workflows are waiting.' : 'Set up your account and bring your first workflow to life.'}</p>

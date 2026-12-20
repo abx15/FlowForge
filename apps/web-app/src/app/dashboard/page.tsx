@@ -32,7 +32,7 @@ export default function HomePage(){
  const name=user?.name?.trim()||user?.email?.split('@')[0]||'there';
  return <main className="app-shell">
   <aside className="app-sidebar">
-   <a className="app-brand" href="/dashboard"><span className="app-brand-mark">F</span><span>FlowForge<small>WORKSPACE</small></span></a>
+   <a className="app-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /><span>FlowForge<small>WORKSPACE</small></span></a>
    <div className="workspace-switcher"><span className="workspace-switcher-icon">{initials(selected?.name??'My workspace')}</span><label><small>WORKSPACE</small><select aria-label="Select workspace" value={workspaceId} onChange={e=>void switchWorkspace(e.target.value)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><span className="switcher-chevron">⌄</span></div>
    <p className="sidebar-label">WORKSPACE</p><nav className="app-nav" aria-label="Workspace navigation">{nav.map(item=><a key={item.href} href={item.href} className={item.href==='/dashboard'?'active':''}><span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}</a>)}</nav>
    <div className="sidebar-bottom"><a className="sidebar-help" href="/templates"><span>✦</span><div><b>Starter templates</b><small>Launch faster with blueprints</small></div><span className="help-arrow" aria-hidden="true">↗</span></a><div className="profile-row"><span className="profile-avatar">{initials(user?.name??user?.email??'FF')}</span><div className="profile-copy"><b>{user?.name||'Your account'}</b><small>{user?.email}</small></div><button className="signout-button" onClick={logout} aria-label="Sign out" title="Sign out">↪</button></div></div>

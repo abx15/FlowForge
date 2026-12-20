@@ -1920,3 +1920,43 @@ code, pre, .mono-badge, .sim-code-panel code, .recipe-node-wrap code {
     grid-template-columns: 1fr;
   }
 }
+
+/* Brand logos */
+.brand-img {
+  display: block;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.brand-logo {
+  display: block;
+  width: auto;
+  height: 36px;
+}
+.auth-brand .brand-img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.auth-mobile-brand .brand-img {
+  width: 35px;
+  height: 35px;
+  border-radius: 10px;
+}
+.auth-story-brand .brand-logo {
+  height: 46px;
+}
+.app-brand .brand-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  box-shadow: 0 7px 16px rgba(24, 118, 94, 0.16);
+}
+.ff-footer .brand-logo,
+.marketing-footer .brand-logo {
+  height: 30px;
+}
+@media (max-width: 680px) {
+  .marketing-brand .brand-logo {
+    height: 30px;
+  }
+}

@@ -70,7 +70,7 @@ export default function TemplatesPage() {
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a><a href="/workflows">Workflows</a></header>
+      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/workflows">Workflows</a></header>
       <section>
         <p className="eyebrow">STARTER LIBRARY</p>
         <h1>Workflow templates</h1>

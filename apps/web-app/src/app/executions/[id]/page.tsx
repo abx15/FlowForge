@@ -66,7 +66,7 @@ export default function ExecutionDetailPage() {
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a><a href="/executions">All executions</a></header>
+      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/executions">All executions</a></header>
       <section>
         <p className="eyebrow">EXECUTION DETAILS</p>
         <h1>{execution?.workflowVersion.workflow.name ?? 'Execution'}</h1>

@@ -37,12 +37,7 @@ export function MarketingNavbar() {
     <header className={`marketing-nav${scrolled ? ' is-scrolled' : ''}`}>
       <div className="marketing-nav-inner">
         <Link className="marketing-brand" href="/" aria-label="FlowForge home" onClick={() => setMenuOpen(false)}>
-          <span className="marketing-brand-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <path d="M6 5h12v3.2H9.6v3.1h6.8v3.2H9.6V19H6V5Z" fill="currentColor" />
-            </svg>
-          </span>
-          <span>FlowForge</span>
+          <img className="brand-logo" src="/logo.png" alt="FlowForge" />
         </Link>
 
         <nav className="marketing-nav-links" aria-label="Main navigation">

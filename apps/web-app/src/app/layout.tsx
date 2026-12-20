@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: { default: 'FlowForge — Visual workflow automation', template: '%s | FlowForge' },
   description: 'Design visual workflows, connect triggers and AI-assisted actions, publish reliable automations, and inspect every execution from one workspace.',
   applicationName: 'FlowForge',
+  icons: { icon: '/icon.png', apple: '/icon.png' },
   keywords: ['workflow automation', 'visual workflow builder', 'business process automation', 'AI workflows', 'webhook automation', 'workflow orchestration'],
   openGraph: {
     type: 'website',

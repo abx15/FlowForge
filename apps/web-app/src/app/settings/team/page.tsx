@@ -109,7 +109,7 @@ export default function TeamPage() {
 
   return (
     <main className="workflow-page credential-page">
-      <header><a className="auth-brand" href="/dashboard"><span>F</span> FlowForge</a><a href="/dashboard">Overview</a></header>
+      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">WORKSPACE SETTINGS</p>
         <h1>Team &amp; access</h1>

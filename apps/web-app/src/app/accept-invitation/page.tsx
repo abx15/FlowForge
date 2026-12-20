@@ -46,7 +46,7 @@ export default function AcceptInvitationPage() {
 
   return (
     <main className="workflow-page credential-page">
-      <header><a className="auth-brand" href="/"><span>F</span> FlowForge</a></header>
+      <header><a className="auth-brand" href="/"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a></header>
       <section>
         <p className="eyebrow">WORKSPACE INVITATION</p>
         <h1>Join a workspace</h1>
