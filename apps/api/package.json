@@ -12,32 +12,32 @@
     "test": "tsx --test \"src/**/*.spec.ts\""
   },
   "dependencies": {
-    "@nestjs/common": "^12.7.2",
-    "@nestjs/core": "^12.7.2",
-    "@nestjs/platform-express": "^12.7.2",
-    "@nestjs/config": "^12.1.1",
-    "@nestjs/terminus": "^12.2.1",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "helmet": "^9.0.0",
-    "zod": "^4.6.7",
     "@flowforge/database": "workspace:*",
+    "@nestjs/common": "^12.7.3",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.7.3",
     "@nestjs/jwt": "^12.0.5",
+    "@nestjs/platform-express": "^12.7.3",
+    "@nestjs/terminus": "^12.2.1",
+    "@nestjs/throttler": "^6.8.0",
     "argon2": "^0.45.3",
-    "class-validator": "^0.15.1",
+    "bullmq": "^6.9.0",
     "class-transformer": "^0.5.1",
-    "bullmq": "^6.7.15",
+    "class-validator": "^0.15.1",
+    "cron-parser": "^5.11.0",
+    "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
-    "cron-parser": "^5.4.0",
-    "@nestjs/throttler": "^6.4.0"
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.17",
-    "@nestjs/testing": "^12.7.2",
+    "@nestjs/testing": "^12.7.3",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
-    "typescript": "^6.0.3",
-    "@types/express": "^5.0.0",
-    "tsx": "^4.19.2"
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3"
   }
 }
