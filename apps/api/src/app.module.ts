@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthAwareThrottlerGuard } from './common/auth-throttler.guard';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -20,6 +21,6 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
     HealthModule, AuthModule, WorkspacesModule, WorkflowsModule, ExecutionsModule,
     SchedulesModule, WebhooksModule, CredentialsModule, TemplatesModule, PlatformAdminModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: AuthAwareThrottlerGuard }],
 })
 export class AppModule {}

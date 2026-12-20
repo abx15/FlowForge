@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Req, UseGuards,
+  Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { IsEmail, IsIn, IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
@@ -11,6 +11,9 @@ class CreateWorkspaceDto {
 class InviteMemberDto {
   @IsEmail() email!: string;
   @IsIn(['ADMIN', 'MEMBER', 'VIEWER']) role!: 'ADMIN' | 'MEMBER' | 'VIEWER';
+}
+class RenameWorkspaceDto {
+  @IsString() @MinLength(2) @MaxLength(80) name!: string;
 }
 class AcceptInvitationDto {
   @IsString() @MinLength(20) token!: string;
@@ -65,6 +68,36 @@ export class WorkspacesController {
     @Body() body: InviteMemberDto,
   ) {
     return this.workspaces.invite(req.user.sub, workspaceId, body.email, body.role);
+  }
+
+  @Get(':workspaceId/invitations')
+  listInvitations(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string) {
+    return this.workspaces.listInvitations(req.user.sub, workspaceId);
+  }
+
+  @Delete(':workspaceId/invitations/:invitationId')
+  revokeInvitation(
+    @Req() req: AuthenticatedRequest,
+    @Param('workspaceId') workspaceId: string,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.workspaces.revokeInvitation(req.user.sub, workspaceId, invitationId);
+  }
+
+  @Post(':workspaceId/leave')
+  @HttpCode(200)
+  leave(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string) {
+    return this.workspaces.leave(req.user.sub, workspaceId);
+  }
+
+  @Patch(':workspaceId')
+  rename(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string, @Body() body: RenameWorkspaceDto) {
+    return this.workspaces.rename(req.user.sub, workspaceId, body.name);
+  }
+
+  @Delete(':workspaceId')
+  deleteWorkspace(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string, @Query('confirmName') confirmName = '') {
+    return this.workspaces.deleteWorkspace(req.user.sub, workspaceId, confirmName);
   }
 
   @Get(':workspaceId/members')

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshCoordinator } from '../../../../lib/refresh-coordinator';
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const apiBase = process.env.API_BASE_URL;
@@ -33,21 +34,31 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
 
   if (upstream.status === 401 && refreshToken) {
-    const refreshResponse = await fetch(`${base}/api/v1/auth/refresh`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-      cache: 'no-store',
-    }).catch(() => null);
-    if (refreshResponse?.ok) {
-      const refreshed = await refreshResponse.json();
+    // Concurrent requests share one refresh (tokens rotate, so only the first exchange can succeed).
+    let refreshStatus = 0; // 0 = network error / timeout
+    const refreshed = await refreshCoordinator.refresh(refreshToken, async () => {
+      const res = await fetch(`${base}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(55_000),
+      }).catch(() => null);
+      refreshStatus = res?.status ?? 0;
+      if (!res?.ok) return null;
+      const json = await res.json().catch(() => null);
+      return json?.accessToken && json?.refreshToken ? { accessToken: json.accessToken as string, refreshToken: json.refreshToken as string } : null;
+    });
+    if (refreshed) {
       accessToken = refreshed.accessToken;
       refreshToken = refreshed.refreshToken;
-      rotated = Boolean(accessToken && refreshToken);
-      if (rotated) upstream = await send(accessToken!);
-    } else {
+      rotated = true;
+      upstream = await send(accessToken);
+    } else if (refreshStatus >= 400 && refreshStatus < 500) {
+      // The API said the refresh token is invalid/expired: the session is really over.
       clearCookies = true;
     }
+    // Network errors / 5xx (e.g. a sleeping Render instance) must NOT sign the user out.
   }
 
   const responseBody = await upstream.arrayBuffer();

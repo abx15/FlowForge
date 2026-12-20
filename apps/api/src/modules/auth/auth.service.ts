@@ -193,6 +193,34 @@ export class AuthService {
     return { success: true, message: 'Password updated. Please sign in again.' };
   }
 
+  /** Changes the password for a signed-in user and signs out every other session. */
+  async changePassword(userId: string, currentSessionId: string | undefined, currentPassword: string, newPassword: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, passwordHash: true } });
+    if (!user) throw new UnauthorizedException('Account not found.');
+    if (!(await argon2.verify(user.passwordHash, currentPassword))) {
+      throw new UnauthorizedException('Current password is incorrect.');
+    }
+    if (currentPassword === newPassword) {
+      throw new BadRequestException('Choose a new password that is different from your current password.');
+    }
+    const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      await tx.refreshSession.updateMany({
+        where: { userId, revokedAt: null, ...(currentSessionId ? { id: { not: currentSessionId } } : {}) },
+        data: { revokedAt: new Date() },
+      });
+    });
+    return { success: true, message: 'Password updated. Other devices have been signed out.' };
+  }
+
+  async updateProfile(userId: string, input: { name: string }) {
+    const name = input.name.trim();
+    if (name.length < 2) throw new BadRequestException('Name must be at least 2 characters.');
+    await this.prisma.user.update({ where: { id: userId }, data: { name } });
+    return this.me(userId);
+  }
+
   async me(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, emailVerifiedAt: true, platformRole: true, createdAt: true } });
     if (!user) throw new UnauthorizedException('Account not found.');
