@@ -107,7 +107,7 @@ export default function AdminPage() {
     }
   }
 
-  if (loading) return <main className="admin-loading">Loading FlowForge Control Room…</main>;
+  if (loading) return <main className="admin-loading" role="status" aria-live="polite">Loading FlowForge Control Room…</main>;
 
   if (!user || !allowedRoles.includes(user.platformRole)) {
     return <main className="admin-login">
@@ -123,14 +123,14 @@ export default function AdminPage() {
   }
 
   return <main className="admin">
-    <aside>
+    <aside aria-label="Control Room sidebar">
       <div className="brand"><span>F</span> FlowForge <small>CONTROL ROOM</small></div>
       <p>PLATFORM</p>
       {(['overview', 'workspaces', 'users', 'executions'] as Tab[]).map((item) => <button key={item} className={tab === item ? 'active' : ''} onClick={() => selectTab(item)}>{item === 'overview' ? 'Overview' : item.charAt(0).toUpperCase() + item.slice(1)}</button>)}
       <div className="admin-sidebar-bottom"><small>{user.email}</small><b>{user.platformRole}</b><button onClick={logout}>Sign out</button></div>
     </aside>
     <section>
-      <header><div><small>PLATFORM ADMINISTRATION</small><h1>{tab === 'overview' ? 'Control room' : tab.charAt(0).toUpperCase() + tab.slice(1)}</h1><p>Live platform operations and tenant administration.</p></div><span className="status">● AUTHENTICATED</span></header>
+      <header><div><small>PLATFORM ADMINISTRATION</small><h1>{tab === 'overview' ? 'Control room' : tab.charAt(0).toUpperCase() + tab.slice(1)}</h1><p>Live platform operations and tenant administration.</p></div><span className="status" role="status">● AUTHENTICATED</span></header>
       {error && <div className="admin-error">{error}</div>}
       {tab === 'overview' && overview && <>
         <div className="cards">
