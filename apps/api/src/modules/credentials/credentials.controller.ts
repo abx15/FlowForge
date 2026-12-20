@@ -20,7 +20,7 @@ class UpdateCredentialDto {
 @Controller('credentials')
 @UseGuards(AccessTokenGuard)
 export class CredentialsController {
-  constructor(private readonly credentials: CredentialsService) {}
+  constructor(private readonly credentials: CredentialsService) { }
 
   private workspaceId(value?: string) {
     if (!value) throw new BadRequestException('X-Workspace-Id header is required.');

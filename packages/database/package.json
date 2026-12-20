@@ -16,8 +16,8 @@
     "@prisma/client": "6.19.3"
   },
   "devDependencies": {
-    "@types/node": "^22.13.0",
+    "@types/node": "^26.6.12",
     "prisma": "6.19.3",
-    "typescript": "^5.7.0"
+    "typescript": "^7.0.2"
   }
 }

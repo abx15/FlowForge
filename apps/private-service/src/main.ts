@@ -15,7 +15,7 @@ loadLocalEnv();
 
 const executeSchema = z.object({
   code: z.string().min(1).max(16_384),
-  input: z.record(z.unknown()).optional(),
+  input: z.record(z.string(), z.unknown()).optional(),
   timeoutMs: z.number().int().min(50).max(5000).optional(),
 });
 
