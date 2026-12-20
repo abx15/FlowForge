@@ -10,6 +10,12 @@ Operational controls, load testing guidance, and PostgreSQL backup/restore proce
 - **Sessions & Crypto**: `HttpOnly`, `SameSite=Lax` (`Secure` in production) cookies, Argon2id passwords, SHA-256 hashed rotating refresh sessions, AES-256-GCM encrypted credentials and webhook signing secrets, and HMAC-SHA256 webhook verification.
 - **CI & Supply Chain**: GitHub Actions CI applies Prisma migrations against disposable PostgreSQL 16, runs tests, and builds the monorepo. CodeQL (`codeql.yml`) and weekly Dependabot updates are configured.
 
+## Code Execution Safety
+
+The current private-service runner uses Node's `vm` module. Node explicitly does not treat `vm` as a security mechanism, so the private-service returns HTTP 503 for code execution when `NODE_ENV=production`. Do not enable untrusted code execution in production until the runner is replaced with an OS-isolated sandbox and has passed an independent security review.
+
+For a production worker deployment, configure `PRIVATE_SERVICE_URL` and set the same high-entropy `INTERNAL_SERVICE_SECRET` on the worker and private-service. Keep the private-service off public access where the hosting platform supports private networking. These settings do not make Node `vm` a secure sandbox.
+
 ## Load Smoke Test (Staging Only)
 
 A guarded k6 smoke test lives at [`tests/load/smoke.js`](../../tests/load/smoke.js). It refuses production-like hostnames and requires explicit staging confirmation:
