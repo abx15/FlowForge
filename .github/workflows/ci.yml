@@ -8,6 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/flowforge_test?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/flowforge_test?schema=public
     services:
       postgres:
         image: postgres:16

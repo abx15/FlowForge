@@ -13,11 +13,11 @@
     "db:push": "prisma db push --schema prisma/schema.prisma"
   },
   "dependencies": {
-    "@prisma/client": "^7.10.1"
+    "@prisma/client": "6.19.3"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
-    "prisma": "^6.19.0",
+    "prisma": "6.19.3",
     "typescript": "^5.7.0"
   }
 }
