@@ -87,8 +87,8 @@ async function main() {
         version: 1,
         graph: {
           nodes: [
-            { id: 'trigger-1', type: 'manual-trigger', name: 'Start workflow' },
-            { id: 'action-1', type: 'log', name: 'Process sample event' },
+            { id: 'trigger-1', type: 'input', position: { x: 80, y: 120 }, data: { label: 'Start workflow', nodeType: 'trigger.manual' } },
+            { id: 'action-1', type: 'default', position: { x: 320, y: 120 }, data: { label: 'Process sample event', nodeType: 'output.log', message: 'Sample event processed' } },
           ],
           edges: [{ id: 'edge-1', source: 'trigger-1', target: 'action-1' }],
         },
