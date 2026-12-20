@@ -59,6 +59,15 @@ export class ExecutionsController {
     return execution;
   }
 
+  @Post(':id/retry')
+  retry(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-workspace-id') workspaceHeader: string | undefined,
+    @Param('id') id: string,
+  ) {
+    return this.executionService.retry(req.user.sub, this.workspaceId(workspaceHeader), id);
+  }
+
   @Post(':id/cancel')
   async cancel(
     @Req() req: AuthenticatedRequest,

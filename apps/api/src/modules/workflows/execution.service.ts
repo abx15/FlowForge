@@ -28,9 +28,35 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     const execution = await this.prisma.execution.create({
       data: { workflowVersionId: version.id, input: input as Prisma.InputJsonValue },
     });
+    await this.dispatch(execution.id);
+    return { executionId: execution.id, status: 'QUEUED', workflowVersionId: version.id };
+  }
+
+  /** Re-runs a FAILED or CANCELLED execution against the same workflow version with the same input. */
+  async retry(userId: string, workspaceId: string, executionId: string) {
+    await this.workspaces.assertCanEdit(userId, workspaceId);
+    const original = await this.prisma.execution.findFirst({
+      where: { id: executionId, workflowVersion: { workflow: { workspaceId } } },
+      select: { id: true, status: true, input: true, workflowVersionId: true, workflowVersion: { select: { workflow: { select: { status: true } } } } },
+    });
+    if (!original) throw new NotFoundException('Execution not found.');
+    if (original.status !== 'FAILED' && original.status !== 'CANCELLED') {
+      throw new BadRequestException('Only failed or cancelled executions can be retried.');
+    }
+    if (original.workflowVersion.workflow.status === 'ARCHIVED') {
+      throw new BadRequestException('Archived workflows cannot be run.');
+    }
+    const execution = await this.prisma.execution.create({
+      data: { workflowVersionId: original.workflowVersionId, input: (original.input ?? {}) as Prisma.InputJsonValue },
+    });
+    await this.dispatch(execution.id);
+    return { executionId: execution.id, status: 'QUEUED', retryOf: original.id };
+  }
+
+  private async dispatch(executionId: string) {
     try {
-      await this.queue.add('execute-workflow', { executionId: execution.id }, {
-        jobId: execution.id,
+      await this.queue.add('execute-workflow', { executionId }, {
+        jobId: executionId,
         attempts: 3,
         backoff: { type: 'exponential', delay: 2_000 },
         removeOnComplete: 500,
@@ -38,12 +64,11 @@ export class WorkflowExecutionService implements OnModuleDestroy {
       });
     } catch (error) {
       await this.prisma.execution.update({
-        where: { id: execution.id },
+        where: { id: executionId },
         data: { status: 'FAILED', error: { message: 'Unable to enqueue execution.' }, finishedAt: new Date() },
       });
       throw error;
     }
-    return { executionId: execution.id, status: 'QUEUED', workflowVersionId: version.id };
   }
 
   async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>) {
