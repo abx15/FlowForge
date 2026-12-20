@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Param, ParseIntPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { WorkflowsService } from './workflows.service';
@@ -20,5 +20,7 @@ export class WorkflowsController {
   @Patch(':id') update(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string, @Body() body: UpdateWorkflowDto) { return this.workflows.update(req.user.sub, this.workspaceId(workspaceId), id, body); }
   @Post(':id/publish') publish(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.publish(req.user.sub, this.workspaceId(workspaceId), id); }
   @Post(':id/pause') pause(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.pause(req.user.sub, this.workspaceId(workspaceId), id); }
+  @Post(':id/duplicate') duplicate(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.duplicate(req.user.sub, this.workspaceId(workspaceId), id); }
+  @Delete(':id') remove(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.remove(req.user.sub, this.workspaceId(workspaceId), id); }
   @Post(':id/archive') archive(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('id') id: string) { return this.workflows.archive(req.user.sub, this.workspaceId(workspaceId), id); }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { WorkflowsService } from './workflows.service';
 
 const graph = {
@@ -54,4 +54,42 @@ test('restores an older graph as a new immutable draft version', async () => {
 test('publishes only when the version loaded for publishing is still the latest', async () => {
   const { service } = setup();
   await assert.rejects(() => service.publish('user-1', 'workspace-1', 'workflow-1'), ConflictException);
+});
+
+test('duplicate creates a fresh draft copy of the latest graph', async () => {
+  const { service, prisma } = setup();
+  let created: any;
+  prisma.workflow.create = async (args: any) => { created = args; return { id: 'workflow-2', ...args.data }; };
+  prisma.workflow.findFirst = async () => ({ id: 'workflow-1', name: 'Lead intake', description: 'd', status: 'ACTIVE', versions: [{ id: 'v2', version: 2, graph }] });
+  await service.duplicate('user-1', 'workspace-1', 'workflow-1');
+  assert.equal(created.data.name, 'Lead intake (copy)');
+  assert.equal(created.data.versions.create.version, 1);
+  assert.deepEqual(created.data.versions.create.graph, graph);
+  assert.equal(created.data.status, undefined);
+});
+
+test('duplicate keeps names within the 100 character limit', async () => {
+  const { service, prisma } = setup();
+  let created: any;
+  prisma.workflow.create = async (args: any) => { created = args; return {}; };
+  prisma.workflow.findFirst = async () => ({ id: 'w', name: 'x'.repeat(100), description: null, status: 'DRAFT', versions: [{ id: 'v1', version: 1, graph }] });
+  await service.duplicate('user-1', 'workspace-1', 'w');
+  assert.ok(created.data.name.length <= 100);
+  assert.ok(created.data.name.endsWith(' (copy)'));
+});
+
+test('permanent delete is limited to owners/admins and archived workflows', async () => {
+  const del = (role: string, status: string) => {
+    const { service, prisma } = setup();
+    const removed: string[] = [];
+    (service as any).workspaces = { assertMember: async () => ({ role }) };
+    prisma.workflow.findFirst = async () => ({ id: 'w', status });
+    prisma.$transaction = async (cb: any) => cb({ execution: { deleteMany: async () => { removed.push('executions'); } }, workflow: { delete: async () => { removed.push('workflow'); } } });
+    return { run: () => service.remove('u', 'ws', 'w'), removed };
+  };
+  await assert.rejects(() => del('MEMBER', 'ARCHIVED').run(), ForbiddenException);
+  await assert.rejects(() => del('OWNER', 'ACTIVE').run(), BadRequestException);
+  const ok = del('ADMIN', 'ARCHIVED');
+  await ok.run();
+  assert.deepEqual(ok.removed, ['executions', 'workflow']);
 });
