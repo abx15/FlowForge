@@ -36,18 +36,26 @@ const faqs = [
 export default function LandingPage() {
   return (
     <main className="marketing-shell">
-      <nav className="marketing-nav">
-        <a className="marketing-brand" href="/"><span>F</span> FlowForge</a>
+      <a className="marketing-skip-link" href="#main-content">Skip to content</a>
+      <nav className="marketing-nav" aria-label="Main navigation">
+        <a className="marketing-brand" href="/" aria-label="FlowForge home"><span>F</span> FlowForge</a>
         <div className="marketing-nav-links">
           <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="#use-cases">Use cases</a><a href="#security">Security</a>
         </div>
         <div className="marketing-nav-actions"><a className="marketing-signin" href="/login">Sign in</a><a className="marketing-nav-cta" href="/register">Get started <span>↗</span></a></div>
+        <details className="marketing-mobile-menu">
+          <summary aria-label="Open navigation menu"><span></span><span></span><span></span></summary>
+          <div className="marketing-mobile-menu-panel">
+            <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="#use-cases">Use cases</a><a href="#security">Security</a>
+            <a href="/login">Sign in</a><a href="/register">Create workspace <span>↗</span></a>
+          </div>
+        </details>
       </nav>
 
-      <section className="marketing-hero">
+      <section className="marketing-hero" id="main-content" aria-labelledby="hero-title">
         <div className="marketing-hero-copy">
           <p className="marketing-eyebrow"><i/> VISUAL WORKFLOW AUTOMATION</p>
-          <h1>Turn busywork<br/>into <em>workflows.</em></h1>
+          <h1 id="hero-title">Turn busywork<br/>into <em>workflows.</em></h1>
           <p className="marketing-lead">Design the process once. Connect triggers, logic, AI-assisted actions and schedules. Then run, track and improve the work from one clear workspace.</p>
           <div className="marketing-hero-actions"><a href="/register" className="marketing-primary">Create your workspace <span>→</span></a><a href="#how-it-works" className="marketing-secondary">See how it works</a></div>
           <div className="marketing-trust"><span><b>✓</b> Visual workflow canvas</span><span><b>✓</b> Versioned publishing</span><span><b>✓</b> Step-level visibility</span></div>
