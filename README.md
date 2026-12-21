@@ -15,8 +15,11 @@ FlowForge lets teams connect triggers, data transforms, conditional branches, we
 - **Encrypted Credential Vault** — Workspace-scoped secrets encrypted at rest with AES-256-GCM, owner/admin CRUD, masked list responses, and rotation without read-back endpoints.
 - **AI Nodes & Usage Metering** — `ai.generate` node with `{{key}}` template interpolation, server-side key decryption, 30s timeout, monthly token budgets, and usage tracking.
 - **Sandboxed Code Execution** — Isolated `@flowforge/private-service` runtime (`POST /internal/sandbox/execute`) protected by `INTERNAL_SERVICE_SECRET` with payload caps and execution timeouts.
-- **Multi-Tenant Auth & RBAC** — Argon2id passwords, 15-minute JWT access tokens, SHA-256 hashed rotating refresh sessions in HttpOnly cookies, email verification, password reset, workspace invitations, and workspace roles (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`).
-- **Platform Control Room (`apps/admin-panel`)** — Separate operations console with independent platform roles (`SUPERADMIN`, `PLATFORM_ADMIN`, `ANALYST`, `SUPPORT_AGENT`, `USER`) for inspecting workspaces, users, executions, and platform role assignments.
+- **Multi-Tenant Auth & RBAC** — Argon2id passwords, 15-minute JWT access tokens, SHA-256 hashed rotating refresh sessions in HttpOnly cookies, email verification, password reset, workspace invitations, workspace roles (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`), and platform roles (`SUPERADMIN`, `PLATFORM_ADMIN`, `ANALYST`, `SUPPORT_AGENT`, `USER`) enforced by a centralized permission service.
+- **Account Suspension** — Platform admins can suspend/reinstate users; suspension revokes all sessions and blocks login and API access immediately.
+- **Support Helpdesk** — Platform support agents manage tickets (`OPEN → ASSIGNED → IN_PROGRESS → WAITING_FOR_CUSTOMER → ESCALATED → RESOLVED → CLOSED`) with priorities, assignees, customer replies, and internal notes.
+- **Audit Trail** — Role changes, suspensions, and ticket mutations are recorded in `AuditLog` for compliance review.
+- **Enterprise Role-Based Console (`apps/admin-panel`)** — Four completely independent dashboards for platform staff: **Super Admin Control Center** (full platform authority), **Platform Admin Operations** (users, orgs, verification, workflow oversight), **Analyst BI** (execution trends, performance, error analytics, custom reports), and **Support Agent Helpdesk** (ticket queues, replies, internal notes, escalations). Every API endpoint enforces role + permission server-side via a centralized permission map; sensitive actions are audit-logged.
 
 ---
 
@@ -43,7 +46,23 @@ flowchart LR
   Cron --> Redis
 ```
 
-PostgreSQL is the durable source of truth for users, workspaces, workflow versions, executions, step logs, schedules, webhook deliveries, encrypted credentials, and AI usage. Redis is used only for queue transport, locks, rate limits, and short-lived coordination.
+PostgreSQL is the durable source of truth for users, workspaces, workflow versions, executions, step logs, schedules, webhook deliveries, encrypted credentials, AI usage, support tickets, and audit logs. Redis is used only for queue transport, locks, rate limits, and short-lived coordination.
+
+### Platform RBAC Request Flow
+
+```mermaid
+flowchart LR
+  Op["Operator browser"] --> Panel["apps/admin-panel\n/dashboard/&lt;role&gt;"]
+  Panel -->|"/api/proxy/* + HttpOnly cookies"| API["apps/api\n/api/v1/platform/admin/*"]
+  API --> ATG["AccessTokenGuard\nJWT + session + suspension check"]
+  ATG --> PRG["PlatformRoleGuard\n@PlatformRoles"]
+  PRG --> PPG["PlatformPermissionGuard\nrole → permission map"]
+  PPG --> SVC["PlatformAdminService\nPrisma queries"]
+  SVC --> PG[("PostgreSQL")]
+  SVC --> AUDIT[("AuditLog")]
+```
+
+The operator's `platformRole` is re-read from PostgreSQL on every request — never trusted from the JWT or client. See [Platform Administration & RBAC](docs/architecture/platform-administration.md) for the full permission matrix, endpoint reference, and ticket model.
 
 ### Monorepo Structure
 
@@ -153,6 +172,7 @@ pnpm dev         # Start development servers in parallel
 | `pnpm db:generate` | Runs `prisma generate` for `@flowforge/database` |
 | `pnpm db:migrate` | Runs `prisma migrate dev` for local schema changes |
 | `pnpm db:deploy` | Applies pending Prisma migrations (`prisma migrate deploy`) |
+| `pnpm --filter @flowforge/api seed:test` | Seeds demo platform accounts (`demo.*@example.com`), workspaces, 90 days of execution history, AI usage, and support tickets |
 
 ---
 
@@ -171,7 +191,8 @@ pnpm dev         # Start development servers in parallel
 - Workspace authorization is always enforced server-side via `X-Workspace-Id` and membership checks.
 - Access/refresh tokens use HttpOnly cookies with SHA-256 hashed refresh rotation and session revocation.
 - Credentials and webhook signing secrets are encrypted at rest with AES-256-GCM and never returned by list endpoints.
-- Platform roles (`SUPERADMIN`, `PLATFORM_ADMIN`, `ANALYST`, `SUPPORT_AGENT`, `USER`) are completely separate from workspace roles.
+- Platform roles are completely separate from workspace roles, resolved server-side into a permission catalog on every request.
+- Support tickets, internal notes, and audit events are stored in PostgreSQL — no third-party helpdesk dependency.
 - User-supplied code executes only in the isolated sandbox service with strict timeouts and payload limits.
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting and initial `SUPERADMIN` bootstrap instructions.

@@ -39,7 +39,7 @@ flowchart TB
 | Service | Responsibility | Notes |
 |---|---|---|
 | `apps/web-app` | User authentication, dashboard, React Flow editor, templates, execution views, credential/team/usage settings | Next.js 16 (App Router) with same-origin API proxy and HttpOnly cookies |
-| `apps/admin-panel` | Platform operations console (overview metrics, tenants, users, executions, role assignment) | Separate Next.js 16 app with its own cookie names and API proxy |
+| `apps/admin-panel` | Enterprise console with four independent role dashboards: Super Admin Control Center, Platform Admin Operations, Analyst BI, Support Agent Helpdesk | Separate Next.js 16 app with its own cookie names, role-guarded routes, and API proxy |
 | `apps/api` | Identity, sessions, workspace/platform RBAC, workflow CRUD & validation, schedules, webhook ingress, credentials, AI usage | NestJS 12; never runs long-running nodes inside request handlers |
 | `apps/worker` | Consumes BullMQ jobs, executes immutable workflow versions, records per-step attempts, decrypts credentials server-side | Independent process; refuses to start without `REDIS_URL` |
 | `apps/cron` | Evaluates due schedules and triggers bounded maintenance tasks | Can also be invoked via GitHub Actions calling `POST /api/v1/schedules/dispatch` |
@@ -79,6 +79,7 @@ The Prisma schema (`packages/database/prisma/schema.prisma`) groups tables into 
 - **Workflows**: `Workflow`, `WorkflowVersion` (`WorkflowStatus` enum)
 - **Executions**: `Execution`, `ExecutionStep` (`ExecutionStatus`, `ExecutionStepStatus` enums)
 - **Automation, Secrets & AI**: `WorkflowSchedule`, `WorkflowScheduleRun`, `WebhookEndpoint`, `WebhookDelivery`, `WorkspaceCredential`, `AIUsageRecord`
+- **Platform RBAC & Support**: `SupportTicket`, `TicketMessage` (helpdesk conversations + internal notes), `AuditLog` (sensitive-action trail), `User.suspendedAt` (account suspension)
 
 ## Architectural Invariants
 
@@ -89,6 +90,7 @@ The Prisma schema (`packages/database/prisma/schema.prisma`) groups tables into 
 5. **Bounded Retries & Timeouts**: Retries use exponential backoff and write separate step records per attempt.
 6. **Server-Side Secret Resolution**: Provider credentials and webhook secrets are decrypted only inside trusted backend paths, never returned to browsers or written to logs.
 7. **Isolated Code Execution**: User-supplied code never executes inside the API process or ordinary worker loop.
+8. **Server-Verified Platform Roles**: Platform `platformRole` is re-read from PostgreSQL on every request; route-level role + permission guards (`PlatformRoleGuard`, `PlatformPermissionGuard`) enforce access independently of any client state.
 
 ## Hosting Topology
 
