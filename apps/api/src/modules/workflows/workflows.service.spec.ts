@@ -32,7 +32,8 @@ function setup() {
     $transaction: async (callback: (client: any) => Promise<unknown>) => callback(tx),
   };
   const workspaces: any = { assertCanEdit: async () => undefined, assertMember: async () => undefined };
-  return { service: new WorkflowsService(prisma, workspaces), calls, prisma, tx };
+  const cache: any = { get: async () => undefined, set: async () => undefined, del: async () => undefined, enabled: false };
+  return { service: new WorkflowsService(prisma, workspaces, cache), calls, prisma, tx };
 }
 
 test('rejects a stale graph save when another editor has created a newer version', async () => {

@@ -20,7 +20,7 @@ flowchart TB
 
   subgraph Data["Data & Coordination"]
     PG[("PostgreSQL\nSource of Truth")]
-    Redis[("Redis\nQueues, Locks, Rate Limits")]
+    Redis[("Redis\nQueues, Locks, Rate Limits, Response Cache")]
   end
 
   Web -->|"/api/proxy/*"| API
@@ -86,7 +86,7 @@ The Prisma schema (`packages/database/prisma/schema.prisma`) groups tables into 
 1. **Tenant Isolation**: Every tenant-owned row is scoped by `workspaceId` and enforced by API guards and services.
 2. **Immutable Versions**: Published `WorkflowVersion` records are never mutated; edits create a new draft version.
 3. **Version-Pinned Runs**: Every `Execution` references one exact `WorkflowVersion`.
-4. **Separate Durable & Ephemeral State**: PostgreSQL is the durable source of truth; Redis holds only queues, locks, rate limits, and short-lived coordination.
+4. **Separate Durable & Ephemeral State**: PostgreSQL is the durable source of truth; Redis holds only queues, locks, rate limits, short-lived response cache entries, and coordination state. The `CacheService` fails open — cache misses or Redis outages fall back to Postgres.
 5. **Bounded Retries & Timeouts**: Retries use exponential backoff and write separate step records per attempt.
 6. **Server-Side Secret Resolution**: Provider credentials and webhook secrets are decrypted only inside trusted backend paths, never returned to browsers or written to logs.
 7. **Isolated Code Execution**: User-supplied code never executes inside the API process or ordinary worker loop.
