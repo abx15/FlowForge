@@ -50,6 +50,9 @@ export class AuthService {
     if (!user || !(await argon2.verify(user.passwordHash, input.password))) {
       throw new UnauthorizedException('Invalid email or password.');
     }
+    if (user.suspendedAt) {
+      throw new UnauthorizedException('This account has been suspended. Contact support.');
+    }
     if (process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && !user.emailVerifiedAt) {
       throw new UnauthorizedException('Please verify your email before signing in.');
     }
