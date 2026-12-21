@@ -107,3 +107,21 @@ pnpm --filter @flowforge/private-service dev
 - **Worker exits immediately on startup**: Verify `REDIS_URL` is set and Redis is running (`apps/worker` refuses to start without `REDIS_URL`).
 - **Prisma client errors**: Re-run `pnpm db:generate` and confirm `DATABASE_URL` (and `DIRECT_URL` if using pooled Postgres) is reachable.
 - **Need a platform admin locally**: Register a user normally, then promote it via SQL using the instructions in [SECURITY.md](../../SECURITY.md#initial-platform-administrator-bootstrap).
+
+## 6. Seed Demo Data (Optional)
+
+For a fully populated development environment — four platform-role accounts, two workspaces, sample workflows with 90 days of execution history, AI usage records, and support tickets:
+
+```bash
+pnpm --filter @flowforge/api seed:test
+```
+
+| Account | Platform role | Console URL |
+|---|---|---|
+| `demo.superadmin@example.com` | `SUPERADMIN` | `/dashboard/superadmin` |
+| `demo.platformadmin@example.com` | `PLATFORM_ADMIN` | `/dashboard/platform-admin` |
+| `demo.analyst@example.com` | `ANALYST` | `/dashboard/analyst` |
+| `demo.support@example.com` | `SUPPORT_AGENT` | `/dashboard/support` |
+| `admin@example.com`, `member@example.com`, `viewer@example.com`, `owner@example.com` | `USER` (workspace roles) | web-app only |
+
+All seeded accounts share the password printed by the seed script (`TEST_PASSWORD` in `apps/api/scripts/seed-test-data.ts`). The seed is idempotent — safe to re-run.
