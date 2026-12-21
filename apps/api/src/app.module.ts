@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthAwareThrottlerGuard } from './common/auth-throttler.guard';
 import { ConfigModule } from '@nestjs/config';
 import { CacheModule } from './common/cache/cache.module';
+import { EmailModule } from './common/email/email.module';
 import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
@@ -19,6 +20,7 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     CacheModule,
+    EmailModule,
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule, AuthModule, WorkspacesModule, WorkflowsModule, ExecutionsModule,
     SchedulesModule, WebhooksModule, CredentialsModule, TemplatesModule, PlatformAdminModule,

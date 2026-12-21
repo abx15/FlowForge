@@ -2,19 +2,28 @@ import {
   BadRequestException, ConflictException, Injectable, UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.module';
+import { EmailService } from '../../common/email/email.service';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 
 type ClientMeta = { userAgent?: string; ipAddress?: string };
 const hashToken = (value: string) => createHash('sha256').update(value).digest('hex');
-const opaqueToken = () => randomBytes(32).toString('base64url');
+const generateCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+const hashCode = (userId: string, code: string) => hashToken(`${userId}:${code}`);
+const safeEqual = (a: string, b: string) => {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+};
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const CODE_TTL_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly email: EmailService) {}
 
   async register(input: { email: string; password: string; name: string; workspaceName: string }, meta: ClientMeta) {
     const email = input.email.trim().toLowerCase();
@@ -31,14 +40,14 @@ export class AuthService {
       await tx.membership.create({ data: { userId: created.id, workspaceId: workspace.id, role: 'OWNER' } });
       return { ...created, memberships: [{ workspace, role: 'OWNER' }] };
     });
-    const verificationToken = await this.createVerificationToken(user.id);
-    await this.sendEmail(email, 'Verify your FlowForge email', this.verificationUrl(verificationToken));
+    const verification = await this.createVerificationChallenge(user.id);
+    await this.sendVerificationEmail(email, verification.code);
     const session = await this.createSession(user, meta);
     return {
       ...session,
       emailVerified: false,
       verificationRequired: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
-      ...(process.env.NODE_ENV !== 'production' ? { developmentVerificationToken: verificationToken } : {}),
+      ...(process.env.NODE_ENV !== 'production' ? { developmentVerificationCode: verification.code } : {}),
     };
   }
 
@@ -123,16 +132,46 @@ export class AuthService {
   async requestEmailVerification(emailInput: string) {
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
-    let developmentVerificationToken: string | undefined;
+    let developmentVerificationCode: string | undefined;
     if (user && !user.emailVerifiedAt) {
-      developmentVerificationToken = await this.createVerificationToken(user.id);
-      await this.sendEmail(email, 'Verify your FlowForge email', this.verificationUrl(developmentVerificationToken));
+      const challenge = await this.createVerificationChallenge(user.id);
+      developmentVerificationCode = challenge.code;
+      await this.sendVerificationEmail(email, challenge.code);
     }
     return {
       success: true,
-      message: 'If the account exists and needs verification, an email will be sent.',
-      ...(process.env.NODE_ENV !== 'production' && developmentVerificationToken ? { developmentVerificationToken } : {}),
+      message: 'If the account exists and needs verification, a code will be sent to your email.',
+      ...(process.env.NODE_ENV !== 'production' && developmentVerificationCode ? { developmentVerificationCode } : {}),
     };
+  }
+
+  async verifyEmailWithCode(emailInput: string, code: string) {
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    const record = user
+      ? await this.prisma.emailVerificationToken.findFirst({
+          where: { userId: user.id, consumedAt: null, expiresAt: { gt: new Date() } },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+    if (!user || !record || !safeEqual(record.tokenHash, hashCode(user.id, code.trim()))) {
+      throw new BadRequestException('Verification code is invalid or expired.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.emailVerificationToken.updateMany({
+        where: { id: record.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Verification code is invalid, expired, or already used.');
+      }
+      await tx.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+      await tx.emailVerificationToken.updateMany({
+        where: { userId: user.id, id: { not: record.id }, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+    });
+    return { success: true, emailVerified: true };
   }
 
   async verifyEmail(token: string) {
@@ -159,16 +198,49 @@ export class AuthService {
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {
-      const token = opaqueToken();
-      await this.prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60 * 60 * 1000) } });
-      await this.sendEmail(email, 'Reset your FlowForge password', this.resetUrl(token));
+      const challenge = await this.createPasswordResetChallenge(user.id);
+      await this.sendPasswordResetEmail(email, challenge.code);
       return {
         success: true,
-        message: 'If the account exists, a password reset email will be sent.',
-        ...(process.env.NODE_ENV !== 'production' ? { developmentResetToken: token } : {}),
+        message: 'If the account exists, a password reset code will be sent to your email.',
+        ...(process.env.NODE_ENV !== 'production' ? { developmentResetCode: challenge.code } : {}),
       };
     }
-    return { success: true, message: 'If the account exists, a password reset email will be sent.' };
+    return { success: true, message: 'If the account exists, a password reset code will be sent to your email.' };
+  }
+
+  async resetPasswordWithCode(emailInput: string, code: string, password: string) {
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    const record = user
+      ? await this.prisma.passwordResetToken.findFirst({
+          where: { userId: user.id, consumedAt: null, expiresAt: { gt: new Date() } },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+    if (!user || !record || !safeEqual(record.tokenHash, hashCode(user.id, code.trim()))) {
+      throw new BadRequestException('Password reset code is invalid or expired.');
+    }
+    const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: record.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Password reset code is invalid, expired, or already used.');
+      }
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, id: { not: record.id }, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      await tx.refreshSession.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+    return { success: true, message: 'Password updated. Please sign in again.' };
   }
 
   async resetPassword(token: string, password: string) {
@@ -230,11 +302,18 @@ export class AuthService {
     return { ...user, emailVerified: Boolean(user.emailVerifiedAt) };
   }
 
-  private async createVerificationToken(userId: string) {
-    const token = opaqueToken();
+  private async createVerificationChallenge(userId: string) {
+    const code = generateCode();
     await this.prisma.emailVerificationToken.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
-    await this.prisma.emailVerificationToken.create({ data: { userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) } });
-    return token;
+    await this.prisma.emailVerificationToken.create({ data: { userId, tokenHash: hashCode(userId, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
+    return { code };
+  }
+
+  private async createPasswordResetChallenge(userId: string) {
+    const code = generateCode();
+    await this.prisma.passwordResetToken.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
+    await this.prisma.passwordResetToken.create({ data: { userId, tokenHash: hashCode(userId, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
+    return { code };
   }
 
 
@@ -264,29 +343,35 @@ export class AuthService {
     return secret;
   }
 
-  private verificationUrl(token: string) {
-    return `${process.env.WEB_APP_URL ?? 'http://localhost:3000'}/verify-email?token=${encodeURIComponent(token)}`;
-  }
-
-  private resetUrl(token: string) {
-    return `${process.env.WEB_APP_URL ?? 'http://localhost:3000'}/reset-password?token=${encodeURIComponent(token)}`;
-  }
-
-  private async sendEmail(to: string, subject: string, actionUrl: string) {
-    const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM;
-    if (!apiKey || !from) {
-      if (process.env.NODE_ENV === 'production') console.warn('Email delivery is not configured; set RESEND_API_KEY and EMAIL_FROM.');
-      return;
-    }
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, html: `<p>Use the secure link below. It expires automatically.</p><p><a href="${actionUrl}">${subject}</a></p>` }),
+  private async sendVerificationEmail(to: string, code: string) {
+    const appUrl = process.env.WEB_APP_URL ?? 'http://localhost:3000';
+    const link = `${appUrl}/verify-email?email=${encodeURIComponent(to)}&code=${encodeURIComponent(code)}`;
+    await this.email.send({
+      to,
+      subject: 'Verify your FlowForge email',
+      html: `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto">
+        <h2>Verify your email</h2>
+        <p>Enter this verification code in FlowForge to confirm your email address:</p>
+        <p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:24px 0">${code}</p>
+        <p style="color:#666;font-size:13px">This code expires in 10 minutes. If you didn't create a FlowForge account, you can ignore this email.</p>
+        <p><a href="${link}">Or verify with one click</a></p>
+      </div>`,
     });
-    if (!response.ok) {
-      const detail = await response.text();
-      console.error('Transactional email delivery failed:', response.status, detail.slice(0, 300));
-    }
+  }
+
+  private async sendPasswordResetEmail(to: string, code: string) {
+    const appUrl = process.env.WEB_APP_URL ?? 'http://localhost:3000';
+    const link = `${appUrl}/reset-password?email=${encodeURIComponent(to)}&code=${encodeURIComponent(code)}`;
+    await this.email.send({
+      to,
+      subject: 'Reset your FlowForge password',
+      html: `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto">
+        <h2>Reset your password</h2>
+        <p>Enter this code in FlowForge to choose a new password:</p>
+        <p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:24px 0">${code}</p>
+        <p style="color:#666;font-size:13px">This code expires in 10 minutes. If you didn't request a reset, you can ignore this email.</p>
+        <p><a href="${link}">Or reset with one click</a></p>
+      </div>`,
+    });
   }
 }

@@ -36,7 +36,7 @@ export default function LoginPage() {
       if (!response.ok) throw new Error(data.message ?? 'We couldn’t complete that request. Please try again.');
 
       if (mode === 'register' && data.verificationRequired) {
-        setNotice('Your account is created. Check your inbox for the secure verification link before signing in.');
+        setNotice('Your account is created. Check your email for the 6-digit verification code before signing in.');
         setMode('login');
         router.replace('/login');
         return;

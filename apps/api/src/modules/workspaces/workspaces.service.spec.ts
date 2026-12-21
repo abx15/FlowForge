@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { WorkspacesService } from './workspaces.service';
 
+const stubEmail = { send: async () => undefined } as any;
 const serviceWithMembership = (membership: any) => new WorkspacesService({
   membership: { findUnique: async () => membership },
-} as any);
+} as any, stubEmail);
 
 test('workspace viewer cannot edit workspace resources', async () => {
   const service = serviceWithMembership({ id: 'm-1', role: 'VIEWER', userId: 'u-1', workspaceId: 'w-1' });
@@ -31,7 +32,7 @@ const make = (role: string, extra: Record<string, any> = {}) => {
     workspaceInvitation: { findMany: rec('inv.findMany', []), findFirst: async () => null, delete: rec('inv.delete'), deleteMany: rec('inv.deleteMany') },
     ...extra,
   };
-  return { service: new WorkspacesService(prisma as any), calls };
+  return { service: new WorkspacesService(prisma as any, stubEmail), calls };
 };
 
 test('only owners and admins can list pending invitations', async () => {

@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AuthService } from './auth.service';
+
+const hashCode = (userId: string, code: string) => createHash('sha256').update(`${userId}:${code}`).digest('hex');
 
 const makeService = (overrides: Record<string, any> = {}) => {
   const prisma = {
@@ -14,7 +17,8 @@ const makeService = (overrides: Record<string, any> = {}) => {
     ...overrides,
   };
   const jwt = { verifyAsync: async () => ({ sub: 'user-1', sid: 'session-1' }), signAsync: async () => 'signed-token' };
-  return { service: new AuthService(prisma as any, jwt as any), prisma, jwt };
+  const email = { send: async () => undefined };
+  return { service: new AuthService(prisma as any, jwt as any, email as any), prisma, jwt };
 };
 
 test('refresh rejects a session when atomic consumption loses a race', async () => {
@@ -88,4 +92,44 @@ test('updateProfile trims the name and rejects too-short names', async () => {
   assert.equal(saved, 'Ada Lovelace');
   assert.equal(me.name, 'Ada Lovelace');
   await assert.rejects(() => service.updateProfile('user-1', { name: ' a ' }), BadRequestException);
+});
+
+test('verifyEmailWithCode rejects an invalid code', async () => {
+  const { service } = makeService({
+    user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }) },
+    emailVerificationToken: { findFirst: async () => ({ id: 'vt-1', userId: 'user-1', tokenHash: hashCode('user-1', '654321'), consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }) },
+  });
+  await assert.rejects(() => service.verifyEmailWithCode('a@b.co', '000000'), BadRequestException);
+});
+
+test('verifyEmailWithCode rejects when no active code exists', async () => {
+  const { service } = makeService({
+    user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }) },
+    emailVerificationToken: { findFirst: async () => null },
+  });
+  await assert.rejects(() => service.verifyEmailWithCode('a@b.co', '123456'), BadRequestException);
+});
+
+test('verifyEmailWithCode verifies the user and consumes the code', async () => {
+  const updates: string[] = [];
+  const prisma: any = {
+    user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }), update: async () => { updates.push('user'); return {}; } },
+    emailVerificationToken: {
+      findFirst: async () => ({ id: 'vt-1', userId: 'user-1', tokenHash: hashCode('user-1', '123456'), consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }),
+      updateMany: async () => ({ count: 1 }),
+    },
+    $transaction: async (cb: any) => cb(prisma),
+  };
+  const { service } = makeService(prisma);
+  const result = await service.verifyEmailWithCode('a@b.co', '123456');
+  assert.equal(result.emailVerified, true);
+  assert.ok(updates.includes('user'));
+});
+
+test('resetPasswordWithCode rejects an invalid code', async () => {
+  const { service } = makeService({
+    user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }) },
+    passwordResetToken: { findFirst: async () => ({ id: 'rt-1', userId: 'user-1', tokenHash: hashCode('user-1', '111111'), consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }) },
+  });
+  await assert.rejects(() => service.resetPasswordWithCode('a@b.co', '999999', 'a-long-enough-password'), BadRequestException);
 });

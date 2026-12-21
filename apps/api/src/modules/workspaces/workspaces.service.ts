@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.module';
+import { EmailService } from '../../common/email/email.service';
 
 const hashToken = (value: string) => createHash('sha256').update(value).digest('hex');
 const createToken = () => randomBytes(32).toString('base64url');
@@ -10,7 +11,7 @@ type WorkspaceRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
 
 @Injectable()
 export class WorkspacesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly email: EmailService) {}
 
   listForUser(userId: string) {
     return this.prisma.membership.findMany({
@@ -219,17 +220,10 @@ export class WorkspacesService {
   }
 
   private async sendInvitationEmail(to: string, workspaceName: string, inviteUrl: string) {
-    const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM;
-    if (!apiKey || !from) {
-      if (process.env.NODE_ENV === 'production') console.warn('Invitation email delivery is not configured; set RESEND_API_KEY and EMAIL_FROM.');
-      return;
-    }
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject: `Invitation to join ${workspaceName} on FlowForge`, html: `<p>You have been invited to join ${workspaceName}.</p><p><a href="${inviteUrl}">Accept invitation</a></p>` }),
+    await this.email.send({
+      to,
+      subject: `Invitation to join ${workspaceName} on FlowForge`,
+      html: `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto"><h2>You're invited</h2><p>You have been invited to join <strong>${workspaceName}</strong> on FlowForge.</p><p><a href="${inviteUrl}">Accept invitation</a></p><p style="color:#666;font-size:13px">If you weren't expecting this invitation, you can ignore this email.</p></div>`,
     });
-    if (!response.ok) console.error('Invitation email delivery failed:', response.status, (await response.text()).slice(0, 300));
   }
 }

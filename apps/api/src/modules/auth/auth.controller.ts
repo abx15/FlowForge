@@ -21,6 +21,8 @@ class ChangePasswordDto {
 }
 class UpdateProfileDto { @IsString() @MinLength(2) @MaxLength(80) name!: string; }
 class ResetPasswordDto extends TokenDto { @IsString() @MinLength(10) @MaxLength(128) password!: string; }
+class EmailCodeDto { @IsEmail() email!: string; @IsString() @MinLength(6) @MaxLength(6) code!: string; }
+class ResetPasswordCodeDto extends EmailCodeDto { @IsString() @MinLength(10) @MaxLength(128) password!: string; }
 
 @Controller('auth')
 export class AuthController {
@@ -35,9 +37,11 @@ export class AuthController {
   @Post('logout') @HttpCode(HttpStatus.OK) logout(@Body() body: RefreshDto) { return this.auth.logoutWithRefreshToken(body.refreshToken); }
   @Post('logout-all') @UseGuards(AccessTokenGuard) @HttpCode(HttpStatus.OK) logoutAll(@Req() req: AuthenticatedRequest) { return this.auth.logoutAll(req.user.sub); }
   @Post('verify-email') verifyEmail(@Body() body: TokenDto) { return this.auth.verifyEmail(body.token); }
+  @Post('verify-email/code') @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) verifyEmailCode(@Body() body: EmailCodeDto) { return this.auth.verifyEmailWithCode(body.email, body.code); }
   @Post('resend-verification') @Throttle({ default: { limit: 3, ttl: 60_000 } }) resendVerification(@Body() body: EmailDto) { return this.auth.requestEmailVerification(body.email); }
   @Post('forgot-password') @Throttle({ default: { limit: 3, ttl: 60_000 } }) forgotPassword(@Body() body: EmailDto) { return this.auth.requestPasswordReset(body.email); }
   @Post('reset-password') @Throttle({ default: { limit: 5, ttl: 60_000 } }) resetPassword(@Body() body: ResetPasswordDto) { return this.auth.resetPassword(body.token, body.password); }
+  @Post('reset-password/code') @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) resetPasswordCode(@Body() body: ResetPasswordCodeDto) { return this.auth.resetPasswordWithCode(body.email, body.code, body.password); }
 
   @Get('me') @UseGuards(AccessTokenGuard) me(@Req() req: AuthenticatedRequest) { return this.auth.me(req.user.sub); }
   @Patch('me') @UseGuards(AccessTokenGuard) updateProfile(@Req() req: AuthenticatedRequest, @Body() body: UpdateProfileDto) { return this.auth.updateProfile(req.user.sub, body); }
