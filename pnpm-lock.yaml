@@ -90,6 +90,9 @@ importers:
       ioredis:
         specifier: ^6.2.0
         version: 6.2.0
+      nodemailer:
+        specifier: ^10.6.10
+        version: 10.6.10
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -115,6 +118,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -136,22 +142,6 @@ importers:
       ioredis:
         specifier: ^6.2.0
         version: 6.2.0
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
-  apps/private-service:
-    dependencies:
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -196,6 +186,9 @@ importers:
       '@flowforge/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@flowforge/sandbox':
+        specifier: workspace:*
+        version: link:../../packages/sandbox
       bullmq:
         specifier: ^6.9.0
         version: 6.9.0(ioredis@6.2.0)
@@ -225,6 +218,18 @@ importers:
       prisma:
         specifier: 6.19.3
         version: 6.19.3(typescript@6.0.3)
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
+  packages/sandbox:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1209,6 +1214,9 @@ packages:
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
 
+  '@types/nodemailer@8.0.2':
+    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
   '@types/qs@6.15.1':
     resolution: {integrity: sha512-GZHUBZR9hckSUhrxmp1nG6NwdpM9fCunJwyThLW1X3AyHgd9IlHb6VANpQQqDr2o/qQp6McZ3y/IA2rVzKzSbw==}
 
@@ -2163,6 +2171,10 @@ packages:
   node-releases@2.0.70:
     resolution: {integrity: sha512-y/7KPRPlbPTIQqq+nXYiP3FPcnKP/9jGrMDENgjy72T2S6XhtnSjry0wbQhi7h/CR5BuR5Q4gN7zURnq9BEWIA==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.10:
+    resolution: {integrity: sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q==}
+    engines: {node: '>=20.0.0'}
 
   nypm@0.6.12:
     resolution: {integrity: sha512-4AhWntz+ds/P5kz1rN25yGegTPYsO5ffOy+8S0TeuXKZrgjlmgcEBLA1xubzcP/dWX4zYfNybv4TQERlL9Z0LQ==}
@@ -3453,6 +3465,10 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/nodemailer@8.0.2':
+    dependencies:
+      '@types/node': 26.6.12
+
   '@types/qs@6.15.1': {}
 
   '@types/range-parser@1.2.7': {}
@@ -4494,6 +4510,8 @@ snapshots:
 
   node-releases@2.0.70:
     optional: true
+
+  nodemailer@10.6.10: {}
 
   nypm@0.6.12:
     dependencies:

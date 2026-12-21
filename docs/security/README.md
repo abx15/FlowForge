@@ -16,8 +16,8 @@ Every FlowForge service and pull request should uphold these security invariants
 
 ## Input Validation & Execution Safety
 - Validate all DTOs (`whitelist` + forbid unknown properties) and workflow graphs (Zod schemas, DAG acyclicity, node/edge limits) on the server.
-- Never evaluate arbitrary user code inside `apps/api` or the standard `apps/worker` process.
-- Run user-supplied code only in `apps/private-service` behind `INTERNAL_SERVICE_SECRET` with payload caps and execution timeouts.
+- Never evaluate arbitrary user code inside `apps/api`; inside `apps/worker` it must run only through the `@flowforge/sandbox` V8 VM context.
+- Run user-supplied code only via `@flowforge/sandbox` with payload caps, log limits, and execution timeouts; the VM context exposes no Node globals, filesystem, process, or network access.
 
 ## Network, Webhooks & Operations
 - Apply Helmet security headers, explicit CORS allow-lists, and tiered per-IP/per-endpoint rate limits.

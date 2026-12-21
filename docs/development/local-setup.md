@@ -50,11 +50,11 @@ Copy-Item .env.example .env
 |---|---|
 | `API_PUBLIC_URL` | Public base URL used when generating webhook endpoint URLs |
 | `SCHEDULER_SECRET` | Bearer secret required by `POST /api/v1/schedules/dispatch` |
-| `INTERNAL_SERVICE_SECRET` | Shared secret between `apps/api` and `apps/private-service` (required in production) |
-| `PRIVATE_SERVICE_PORT` | Port for `apps/private-service` (default `4010`) |
-| `REQUIRE_EMAIL_VERIFICATION` | Set to `true` to block login until email is verified |
-| `RESEND_API_KEY` | Resend API key for verification, reset, and invitation emails |
+| `REQUIRE_EMAIL_VERIFICATION` | Set to `true` to block login until email is verified (6-digit code flow) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | SMTP transport for transactional email (e.g. `smtp.gmail.com` / `465` / `true`) |
+| `SMTP_USER` / `SMTP_PASS` | SMTP credentials — for Gmail use an app password |
 | `EMAIL_FROM` | Verified sender identity (e.g. `FlowForge <no-reply@your-domain.example>`) |
+| `RESEND_API_KEY` | Optional Resend fallback when SMTP is not configured |
 
 ## 3. Generate Prisma Client & Apply Migrations
 
@@ -89,7 +89,6 @@ pnpm --filter @flowforge/worker dev
 pnpm --filter @flowforge/web-app dev
 pnpm --filter @flowforge/admin-panel dev
 pnpm --filter @flowforge/cron dev
-pnpm --filter @flowforge/private-service dev
 ```
 
 ### Default Local Ports
@@ -99,7 +98,8 @@ pnpm --filter @flowforge/private-service dev
 | `apps/web-app` | `http://localhost:3000` | — |
 | `apps/admin-panel` | `http://localhost:3001` | — |
 | `apps/api` | `http://localhost:4000` | `GET http://localhost:4000/health` |
-| `apps/private-service` | `http://localhost:4010` | `GET http://localhost:4010/health` |
+| `apps/worker` | `http://localhost:10000` | `GET http://localhost:10000/health` |
+| `apps/cron` | — | One-shot schedule dispatch (also runs via GitHub Actions) |
 
 ## Troubleshooting
 

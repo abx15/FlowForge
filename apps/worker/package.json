@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "pnpm --filter @flowforge/database build && tsc -p tsconfig.json",
+    "build": "pnpm --filter @flowforge/database build && pnpm --filter @flowforge/sandbox build && tsc -p tsconfig.json",
     "start:prod": "node dist/main.js",
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@flowforge/database": "workspace:*",
+    "@flowforge/sandbox": "workspace:*",
     "bullmq": "^6.9.0",
     "ioredis": "^6.2.0"
   },

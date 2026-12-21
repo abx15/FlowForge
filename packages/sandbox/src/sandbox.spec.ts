@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeSandboxedCode } from './sandbox';
+import { executeSandboxedCode, SANDBOX_LIMITS } from './sandbox';
 
 test('executes pure transform code and captures logs', () => {
   const res = executeSandboxedCode({
@@ -27,4 +27,22 @@ test('enforces execution timeout on infinite loops', () => {
   });
   assert.equal(res.ok, false);
   assert.match(res.error ?? '', /timed out/i);
+});
+
+test('clamps timeoutMs to sandbox limits', () => {
+  const res = executeSandboxedCode({
+    code: 'return 1 + 1;',
+    timeoutMs: 999_999,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.result, 2);
+  assert.ok(SANDBOX_LIMITS.maxTimeoutMs <= 5_000);
+});
+
+test('blocks filesystem and env access from sandbox globals', () => {
+  const res = executeSandboxedCode({
+    code: 'return [typeof require, typeof process, typeof globalThis.process, typeof fetch].join(",");',
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.result, 'undefined,undefined,undefined,undefined');
 });

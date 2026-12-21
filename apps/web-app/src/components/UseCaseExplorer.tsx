@@ -28,7 +28,7 @@ const recipes = [
   {
     category: 'Code',
     title: 'Sandboxed payload transform',
-    desc: 'Normalise messy webhook JSON inside the isolated `@flowforge/private-service` runtime with strict payload and timeout caps.',
+    desc: 'Normalise messy webhook JSON inside the isolated `@flowforge/sandbox` VM runtime with strict payload and timeout caps.',
     nodes: ['webhook', 'code.run', 'data.set', 'output.log'],
     accent: '#7c3aed',
   },

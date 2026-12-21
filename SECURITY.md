@@ -21,7 +21,7 @@ FlowForge applies defense-in-depth across the API, frontends, database, and exec
 - **Account Suspension & Audit**: Platform staff can suspend users (`User.suspendedAt`), which revokes all refresh sessions and blocks login/API access; role changes, suspensions, and ticket mutations are recorded in `AuditLog`.
 - **Input & Transport Protection**: Global NestJS DTO validation (whitelist + forbid unknown properties), Zod schema validation for workflow graphs and sandbox payloads, Helmet security headers, explicit CORS allow-list, and tiered rate limiting (`@nestjs/throttler`) across auth, API, webhook, and scheduler endpoints.
 - **Secrets & Cryptography**: AES-256-GCM encryption at rest for workspace provider credentials and webhook signing secrets, masked list responses, secret rotation without read-back endpoints, and HMAC-SHA256 webhook signature verification with 5-minute timestamp freshness and idempotency keys.
-- **Execution Safety**: Workflows run against immutable `WorkflowVersion` snapshots inside a separate worker process. Arbitrary code runs only inside the isolated `@flowforge/private-service` sandbox protected by `INTERNAL_SERVICE_SECRET` with payload and timeout caps.
+- **Execution Safety**: Workflows run against immutable `WorkflowVersion` snapshots inside a separate worker process. Arbitrary code runs only inside the `@flowforge/sandbox` V8 VM context within the worker — never inside API request handlers — with payload caps and execution timeouts.
 - **CI & Supply Chain**: Automated database migration checks, unit tests, and builds in GitHub Actions (`ci.yml`), CodeQL static analysis (`codeql.yml`), and weekly Dependabot updates.
 
 ---
@@ -39,7 +39,6 @@ Every production deployment must configure strong, independent values for:
 | `JWT_REFRESH_SECRET` | API | Separate signing key for refresh tokens |
 | `CREDENTIAL_ENCRYPTION_KEY` | API, Worker | AES-256-GCM key for credentials and webhook signing secrets |
 | `SCHEDULER_SECRET` | API, GitHub Actions | Bearer token protecting `POST /api/v1/schedules/dispatch` |
-| `INTERNAL_SERVICE_SECRET` | API, Private Service | Shared secret protecting `POST /internal/sandbox/execute` |
 
 Never commit `.env` files, provider API keys, or backup dumps to version control.
 

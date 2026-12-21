@@ -42,7 +42,9 @@ jobs:
         run: pnpm --filter @flowforge/cron build
       - name: Run scheduler tick
         env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           REDIS_URL: ${{ secrets.REDIS_URL }}
         run: |
+          test -n "$DATABASE_URL" || (echo "Missing GitHub Actions secret DATABASE_URL" && exit 1)
           test -n "$REDIS_URL" || (echo "Missing GitHub Actions secret REDIS_URL" && exit 1)
           pnpm --filter @flowforge/cron run:scheduled

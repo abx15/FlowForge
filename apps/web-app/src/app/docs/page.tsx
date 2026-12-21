@@ -15,7 +15,7 @@ const nodes = [
   { type: 'logic.condition', title: 'Condition Branch', desc: 'Evaluates safe comparisons (exists, equals, not_equals, contains, greater_than, less_than) and routes TRUE/FALSE.' },
   { type: 'output.log', title: 'Log Output', desc: 'Appends a structured entry to the persisted execution output.' },
   { type: 'ai.generate', title: 'AI Generate', desc: 'Calls OpenAI chat completions using a workspace credential with {{key}} interpolation and token metering.' },
-  { type: 'code.run', title: 'Sandboxed Code', desc: 'Executes constrained transform code inside @flowforge/private-service with timeout and payload limits.' },
+  { type: 'code.run', title: 'Sandboxed Code', desc: 'Executes constrained transform code in an isolated V8 sandbox (@flowforge/sandbox) with timeout and payload limits.' },
 ];
 
 export default function DocsPage() {

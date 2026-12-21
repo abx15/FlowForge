@@ -38,7 +38,7 @@ export default function HowItWorksPage() {
           <article>
             <span>03 / EXECUTION PLANE</span>
             <h3>Redis + BullMQ + Sandbox</h3>
-            <p>Workers execute DAGs asynchronously, log every retry attempt, and isolate user code inside the private sandbox service.</p>
+            <p>Workers execute DAGs asynchronously, log every retry attempt, and isolate user code inside a dedicated VM sandbox context.</p>
           </article>
         </div>
       </section>

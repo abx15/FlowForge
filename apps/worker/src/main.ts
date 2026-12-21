@@ -2,8 +2,20 @@ import { createServer } from 'node:http';
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
+import { executeSandboxedCode } from '@flowforge/sandbox';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, type WorkflowGraph, type GraphEdge } from './graph';
 type ExecutionJob = { executionId: string };
+
+function loadLocalEnv(): void {
+  try {
+    process.loadEnvFile?.();
+  } catch {
+    // Environment variables may already be injected by the runtime (e.g. Render).
+  }
+}
+
+loadLocalEnv();
+
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) throw new Error('REDIS_URL is required by the FlowForge worker.');
 const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 3);
@@ -215,28 +227,15 @@ async function execute(job: Job<ExecutionJob>) {
         if (typeof code !== 'string' || !code.trim()) throw new Error(`Code node ${node.id} requires non-empty code.`);
         const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'codeResult';
         const timeoutMsNode = typeof data.timeoutMs === 'number' ? Math.min(Math.max(Math.trunc(data.timeoutMs), 50), 5000) : 1500;
-        const privateServiceUrl = (process.env.PRIVATE_SERVICE_URL ?? 'http://127.0.0.1:4010').replace(/\/$/, '');
-        const internalSecret = process.env.INTERNAL_SERVICE_SECRET ?? '';
-        const sandboxResponse = await fetch(`${privateServiceUrl}/internal/sandbox/execute`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            ...(internalSecret ? { 'x-internal-secret': internalSecret } : {}),
-          },
-          body: JSON.stringify({ code, input: state, timeoutMs: timeoutMsNode }),
-          signal: AbortSignal.timeout(timeoutMsNode + 2000),
-        });
-        const sandboxPayload = (await sandboxResponse.json().catch(() => null)) as
-          | { ok?: boolean; result?: unknown; error?: string; logs?: string[]; durationMs?: number }
-          | null;
-        if (!sandboxResponse.ok || !sandboxPayload?.ok) {
-          throw new Error(sandboxPayload?.error ?? `Sandbox execution failed with HTTP ${sandboxResponse.status}.`);
+        const sandboxResult = executeSandboxedCode({ code, input: state, timeoutMs: timeoutMsNode });
+        if (!sandboxResult.ok) {
+          throw new Error(sandboxResult.error ?? 'Sandbox execution failed.');
         }
-        for (const line of sandboxPayload.logs ?? []) {
+        for (const line of sandboxResult.logs) {
           logs.push({ nodeId: node.id, message: line, at: new Date().toISOString() });
         }
-        state[outputKey] = sandboxPayload.result ?? null;
-        stepOutput = { outputKey, result: sandboxPayload.result ?? null, logs: sandboxPayload.logs ?? [], durationMs: sandboxPayload.durationMs ?? 0 };
+        state[outputKey] = sandboxResult.result ?? null;
+        stepOutput = { outputKey, result: sandboxResult.result ?? null, logs: sandboxResult.logs, durationMs: sandboxResult.durationMs };
       } else {
         throw new Error(`Unsupported node type: ${nodeType}`);
       }

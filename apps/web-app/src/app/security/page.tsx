@@ -12,7 +12,7 @@ const layers = [
   { badge: 'LAYER 01', title: 'Edge, CORS & Rate Limits', desc: 'Helmet headers, explicit origin allow-list, and tiered per-IP/per-endpoint throttling across auth, webhooks, and scheduler dispatch.' },
   { badge: 'LAYER 02', title: 'Sessions & Dual RBAC', desc: 'Argon2id passwords, 15m JWTs, SHA-256 hashed rotating refresh sessions in HttpOnly cookies, plus separate workspace and platform roles.' },
   { badge: 'LAYER 03', title: 'AES-256-GCM Credential Vault', desc: 'Provider secrets and webhook signing keys are encrypted at rest with no read-back endpoints and decrypted only inside trusted backend paths.' },
-  { badge: 'LAYER 04', title: 'Isolated Sandbox Service', desc: 'User transform code runs inside @flowforge/private-service behind INTERNAL_SERVICE_SECRET with payload caps and strict timeouts.' },
+  { badge: 'LAYER 04', title: 'Isolated Code Sandbox', desc: 'User transform code runs inside @flowforge/sandbox — an isolated V8 VM context in the worker — with payload caps and strict timeouts.' },
 ];
 
 const signingSnippet = `import { createHmac } from 'node:crypto';
@@ -67,7 +67,7 @@ export default function SecurityPage() {
           <article className="card-3d">
             <span className="card-icon" aria-hidden="true">⛨</span>
             <h3>Process Isolation</h3>
-            <p>User code never evaluates inside the NestJS API or standard BullMQ worker loop.</p>
+            <p>User code never evaluates inside the NestJS API; in the worker it runs only inside a dedicated VM context with no Node globals.</p>
           </article>
           <article className="card-3d">
             <span className="card-icon" aria-hidden="true">◷</span>
@@ -76,8 +76,8 @@ export default function SecurityPage() {
           </article>
           <article className="card-3d">
             <span className="card-icon" aria-hidden="true">🔑</span>
-            <h3>Shared Internal Secret</h3>
-            <p>Production sandbox requests require timing-safe verification of <code>INTERNAL_SERVICE_SECRET</code>.</p>
+            <h3>No Node Globals</h3>
+            <p>The sandbox context exposes no <code>process</code>, <code>require</code>, filesystem, or network access.</p>
           </article>
         </div>
       </section>

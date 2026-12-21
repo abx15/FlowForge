@@ -15,7 +15,7 @@ flowchart TB
     API["apps/api\nNestJS 12 REST API (:4000)"]
     Worker["apps/worker\nBullMQ Execution Consumer"]
     Cron["apps/cron\nSchedule Runner"]
-    Sandbox["apps/private-service\nIsolated Code Sandbox (:4010)"]
+    Sandbox["packages/sandbox\nIsolated VM Sandbox"]
   end
 
   subgraph Data["Data & Coordination"]
@@ -27,7 +27,7 @@ flowchart TB
   Admin -->|"/api/proxy/*"| API
   API --> PG
   API --> Redis
-  API -.->|"x-internal-secret"| Sandbox
+  Worker -->|"code.run"| Sandbox
   Worker --> Redis
   Worker --> PG
   Cron --> PG
@@ -43,7 +43,7 @@ flowchart TB
 | `apps/api` | Identity, sessions, workspace/platform RBAC, workflow CRUD & validation, schedules, webhook ingress, credentials, AI usage | NestJS 12; never runs long-running nodes inside request handlers |
 | `apps/worker` | Consumes BullMQ jobs, executes immutable workflow versions, records per-step attempts, decrypts credentials server-side | Independent process; refuses to start without `REDIS_URL` |
 | `apps/cron` | Evaluates due schedules and triggers bounded maintenance tasks | Can also be invoked via GitHub Actions calling `POST /api/v1/schedules/dispatch` |
-| `apps/private-service` | Executes constrained JavaScript transform snippets in an isolated HTTP service | Optional in free-tier dev; protected by `INTERNAL_SERVICE_SECRET` |
+| `packages/sandbox` | Executes constrained JavaScript transform snippets in an isolated V8 VM context inside the worker | Shared package; no Node globals, payload caps, timeouts |
 | `packages/database` | Prisma schema (`6.19.3`), migrations, and exported client | Shared by API, worker, and cron |
 | `packages/workflow-engine` | DAG topological ordering, condition evaluation, and `{{key}}` template interpolation | Pure TypeScript shared package |
 
@@ -89,7 +89,7 @@ The Prisma schema (`packages/database/prisma/schema.prisma`) groups tables into 
 4. **Separate Durable & Ephemeral State**: PostgreSQL is the durable source of truth; Redis holds only queues, locks, rate limits, short-lived response cache entries, and coordination state. The `CacheService` fails open — cache misses or Redis outages fall back to Postgres.
 5. **Bounded Retries & Timeouts**: Retries use exponential backoff and write separate step records per attempt.
 6. **Server-Side Secret Resolution**: Provider credentials and webhook secrets are decrypted only inside trusted backend paths, never returned to browsers or written to logs.
-7. **Isolated Code Execution**: User-supplied code never executes inside the API process or ordinary worker loop.
+7. **Isolated Code Execution**: User-supplied code executes only inside the `@flowforge/sandbox` V8 VM context in the worker process — never inside API request handlers — with payload caps and strict timeouts.
 8. **Server-Verified Platform Roles**: Platform `platformRole` is re-read from PostgreSQL on every request; route-level role + permission guards (`PlatformRoleGuard`, `PlatformPermissionGuard`) enforce access independently of any client state.
 
 ## Hosting Topology

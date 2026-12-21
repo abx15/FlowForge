@@ -14,8 +14,18 @@ export type SandboxResponse = {
   durationMs: number;
 };
 
-const MAX_LOGS = 50;
-const MAX_LOG_CHARS = 512;
+export const SANDBOX_LIMITS = {
+  maxCodeLength: 16_384,
+  minTimeoutMs: 50,
+  maxTimeoutMs: 5_000,
+  defaultTimeoutMs: 1_500,
+  maxInputBytes: 65_536,
+  maxLogs: 50,
+  maxLogChars: 512,
+} as const;
+
+const MAX_LOGS = SANDBOX_LIMITS.maxLogs;
+const MAX_LOG_CHARS = SANDBOX_LIMITS.maxLogChars;
 
 function formatLogArg(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -38,10 +48,18 @@ function sanitizeJson(value: unknown): unknown {
 /**
  * Executes user-supplied transform code inside an isolated V8 VM context
  * with bounded execution time, no Node globals, and captured logs.
+ *
+ * NOTE: node:vm is a damage-limitation boundary, not a hard security
+ * boundary. Callers must still enforce authentication, authorization,
+ * payload caps, and timeouts — and should treat the host process as
+ * trusted-but-potentially-exposed to determined escape attempts.
  */
 export function executeSandboxedCode(request: SandboxRequest): SandboxResponse {
   const startedAt = Date.now();
-  const timeoutMs = Math.min(Math.max(Math.trunc(request.timeoutMs ?? 1500), 50), 5000);
+  const timeoutMs = Math.min(
+    Math.max(Math.trunc(request.timeoutMs ?? SANDBOX_LIMITS.defaultTimeoutMs), SANDBOX_LIMITS.minTimeoutMs),
+    SANDBOX_LIMITS.maxTimeoutMs,
+  );
   const logs: string[] = [];
 
   const pushLog = (level: string, args: unknown[]) => {

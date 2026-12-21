@@ -23,7 +23,7 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 | `logic.condition` | Evaluates safe comparisons (`exists`, `equals`, `not_equals`, `contains`, `greater_than`, `less_than`) |
 | `output.log` | Appends a structured log entry to execution output |
 | `ai.generate` | Executes an OpenAI completion with workspace credentials and token metering |
-| `code.run` | Delegates constrained code execution to `@flowforge/private-service` |
+| `code.run` | Executes constrained code in an isolated V8 VM context via `@flowforge/sandbox` inside the worker |
 
 ## Runtime Invariants
 

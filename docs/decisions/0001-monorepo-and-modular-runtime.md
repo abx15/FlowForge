@@ -15,8 +15,8 @@ Use a `pnpm` + Turborepo monorepo with independently deployable applications und
 - **Control Plane**: `apps/api` (modular NestJS 12 monolith).
 - **Execution Plane**: `apps/worker` (BullMQ consumer) backed by Redis and PostgreSQL.
 - **Scheduling**: `apps/cron` (plus protected HTTP dispatch endpoint for free-tier GitHub Actions).
-- **Isolation**: `apps/private-service` (internal HTTP sandbox introduced for `code.run`).
-- **Shared Packages**: `packages/database` (Prisma 6.19.3) and `packages/workflow-engine` (pure DAG/condition/template helpers).
+- **Sandboxing**: `packages/sandbox` (`@flowforge/sandbox`) — a shared V8 VM sandbox used by `code.run` nodes inside the worker process.
+- **Shared Packages**: `packages/database` (Prisma 6.19.3), `packages/workflow-engine` (pure DAG/condition/template helpers), and `packages/sandbox` (isolated code execution).
 
 ## Rationale
 
@@ -30,4 +30,4 @@ Use a `pnpm` + Turborepo monorepo with independently deployable applications und
 - Shared packages must never import app-specific code.
 - Queue payloads and API boundaries are validated with Zod / DTOs.
 - Heavy or untrusted work (workflow nodes, AI calls, user code) is kept out of API request handlers.
-- New deployable services are added only when a concrete isolation or scaling need exists (e.g. `apps/private-service`).
+- New deployable services are added only when a concrete isolation or scaling need exists.

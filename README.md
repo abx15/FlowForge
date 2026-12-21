@@ -20,7 +20,7 @@ flowchart LR
   subgraph Run["2 · Execute"]
     Queue["BullMQ queue\n(Redis)"]
     Worker["Worker runtime\nimmutable versions · retries · timeouts"]
-    Sandbox["Isolated code sandbox\n(@flowforge/private-service)"]
+    Sandbox["Isolated code sandbox\n(@flowforge/sandbox · worker VM)"]
   end
 
   subgraph Observe["3 · Operate & Analyze"]
@@ -47,7 +47,7 @@ flowchart LR
 - **Schedules & Signed Webhooks** — Cron schedules with IANA timezones, transactional claiming, HMAC-SHA256 webhook verification over raw bodies, timestamp freshness checks, and `Idempotency-Key` deduplication.
 - **Encrypted Credential Vault** — Workspace-scoped secrets encrypted at rest with AES-256-GCM, masked list responses, and rotation without read-back endpoints.
 - **AI Nodes & Usage Metering** — `ai.generate` with `{{key}}` template interpolation, server-side key decryption, 30s timeout, monthly token budgets, and usage tracking.
-- **Sandboxed Code Execution** — User code runs only inside `@flowforge/private-service` (`POST /internal/sandbox/execute`) behind `INTERNAL_SERVICE_SECRET` with payload caps.
+- **Sandboxed Code Execution** — User code runs inside an isolated V8 VM context via `@flowforge/sandbox` in the worker process — no Node globals, payload caps, and strict timeouts.
 
 ### For Platform Staff (admin-panel)
 
@@ -94,7 +94,7 @@ flowchart LR
 
   API --> DB[("PostgreSQL\nPrisma 6.19.3")]
   API --> Redis[("Redis\nBullMQ / Coordination")]
-  API -->|"Optional internal secret"| Sandbox["apps/private-service\nNode HTTP (:4010)"]
+  Worker -->|"code.run · isolated VM"| Sandbox["Sandboxed execution\n(@flowforge/sandbox)"]
 
   Redis --> Worker["apps/worker\nBullMQ Consumer"]
   Worker --> DB
@@ -126,7 +126,7 @@ flowchart LR
 | `apps/api` | `@flowforge/api` | NestJS 12 REST API: auth, RBAC, workflows, schedules, webhooks, credentials, platform admin (`:4000`) |
 | `apps/worker` | `@flowforge/worker` | BullMQ job consumer executing immutable workflow versions |
 | `apps/cron` | `@flowforge/cron` | Scheduled job dispatch and maintenance runner |
-| `apps/private-service` | `@flowforge/private-service` | Isolated internal HTTP sandbox for `code.run` (`:4010`) |
+| `packages/sandbox` | `@flowforge/sandbox` | Isolated V8 VM sandbox for `code.run` nodes, executed in-process by the worker |
 | `packages/database` | `@flowforge/database` | Prisma schema (`6.19.3`), migrations, generated client |
 | `packages/workflow-engine` | `@flowforge/workflow-engine` | DAG sorting, condition evaluation, template interpolation |
 | `infrastructure/render/render.yaml` | — | Render Blueprint (free-tier Web Service + Key Value) |
