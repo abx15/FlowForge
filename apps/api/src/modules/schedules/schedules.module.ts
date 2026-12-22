@@ -4,10 +4,11 @@ import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 import { ScheduleDispatchController, WorkflowSchedulesController } from './schedules.controller';
 import { SchedulesService } from './schedules.service';
+import { SchedulerRunnerService } from './scheduler-runner.service';
 
 @Module({
   imports: [AuthModule, WorkspacesModule, WorkflowsModule],
   controllers: [WorkflowSchedulesController, ScheduleDispatchController],
-  providers: [SchedulesService],
+  providers: [SchedulesService, SchedulerRunnerService],
 })
 export class SchedulesModule {}

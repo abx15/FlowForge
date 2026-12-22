@@ -8,7 +8,8 @@ FlowForge supports automated workflow triggering via timezone-aware cron schedul
 - Cron expression and IANA timezone validation using `cron-parser` and `Intl.DateTimeFormat`.
 - Transactional claiming of due occurrences guarded by unique `(scheduleId, scheduledFor)` constraints.
 - Executions run against the immutable latest published `WorkflowVersion`; queue dispatch failures are recorded on `WorkflowScheduleRun`.
-- Protected `POST /api/v1/schedules/dispatch` endpoint authenticated via bearer `SCHEDULER_SECRET` (called every 10 minutes by GitHub Actions on the free tier).
+- In-process `SchedulerRunnerService` inside `apps/api` ticks every `SCHEDULER_INTERVAL_MS` (default 60s), dispatching due schedules and running bounded maintenance — no external cron needed.
+- Protected `POST /api/v1/schedules/dispatch` endpoint authenticated via bearer `SCHEDULER_SECRET` remains available for manual or external scheduler triggers (e.g. GitHub Actions).
 - Workflow editor UI for managing cron expressions, timezones, pause/enable, delete, and occurrence history.
 
 ## Signed Inbound Webhooks
@@ -56,7 +57,9 @@ const signature = createHmac('sha256', signingSecret)
 
 | Variable | Where | Purpose |
 |---|---|---|
-| `SCHEDULER_SECRET` | API & GitHub Actions Secrets | Authenticates scheduled dispatch calls |
+| `SCHEDULER_SECRET` | API (& external callers) | Authenticates manual `POST /schedules/dispatch` calls |
+| `SCHEDULER_INTERVAL_MS` | API | In-process scheduler tick interval (default `60000`) |
+| `SCHEDULER_DISABLED` | API | Set `true` to disable the in-process scheduler |
 | `API_PUBLIC_URL` | API | Public base URL for generated webhook URLs |
 | `CREDENTIAL_ENCRYPTION_KEY` | API & Worker | Encrypts/decrypts webhook secrets and credentials |
 

@@ -17,10 +17,40 @@ pnpm install
 
 ## 2. Configure Environment Variables
 
-Copy the template and fill in local-only values (**never commit `.env`**):
+Each app reads its own `.env` file from its package directory (never commit `.env` files — they are gitignored):
+
+| File | Loaded by |
+|---|---|
+| `.env` / `.env.production` (repo root) | Shared reference / scripts |
+| `apps/api/.env` | NestJS API (`ConfigModule`) |
+| `apps/worker/.env` | BullMQ worker (`process.loadEnvFile`) |
+| `apps/web-app/.env` | Next.js user app |
+| `apps/admin-panel/.env` | Next.js admin panel |
+| `packages/database/.env` | Prisma CLI (migrate/generate) |
+
+File precedence mirrors Next.js — first match wins per variable:
+`.env.<NODE_ENV>.local` → `.env.local` → `.env.<NODE_ENV>` → `.env`.
+So `.env.production` is used automatically when `NODE_ENV=production`
+(e.g. `next build`, `NODE_ENV=production pnpm --filter @flowforge/api start:prod`).
+
+To start from scratch:
 
 ```bash
 cp .env.example .env
+cp .env.example apps/api/.env
+cp .env.example apps/worker/.env
+cp .env.example packages/database/.env
+```
+
+Then trim each file to the variables that app needs (see table below). For the
+Next.js apps create `apps/web-app/.env` and `apps/admin-panel/.env` with:
+
+```dotenv
+NODE_ENV=development
+API_BASE_URL=http://localhost:4000
+# web-app only:
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_ADMIN_URL=http://localhost:3001
 ```
 
 On Windows PowerShell:
@@ -50,6 +80,8 @@ Copy-Item .env.example .env
 |---|---|
 | `API_PUBLIC_URL` | Public base URL used when generating webhook endpoint URLs |
 | `SCHEDULER_SECRET` | Bearer secret required by `POST /api/v1/schedules/dispatch` |
+| `SCHEDULER_INTERVAL_MS` | In-process scheduler tick inside `apps/api` (default `60000`) |
+| `SCHEDULER_DISABLED` | Set `true` to disable the in-process scheduler |
 | `REQUIRE_EMAIL_VERIFICATION` | Set to `true` to block login until email is verified (6-digit code flow) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | SMTP transport for transactional email (e.g. `smtp.gmail.com` / `465` / `true`) |
 | `SMTP_USER` / `SMTP_PASS` | SMTP credentials — for Gmail use an app password |
@@ -88,8 +120,13 @@ pnpm --filter @flowforge/api start
 pnpm --filter @flowforge/worker dev
 pnpm --filter @flowforge/web-app dev
 pnpm --filter @flowforge/admin-panel dev
-pnpm --filter @flowforge/cron dev
 ```
+
+> Scheduling runs **inside the API**: `SchedulerRunnerService` ticks every
+> `SCHEDULER_INTERVAL_MS` (default 60s), dispatches due workflow schedules and
+> runs bounded maintenance — no separate cron process or external ping needed.
+> `POST /api/v1/schedules/dispatch` (Bearer `SCHEDULER_SECRET`) forces an
+> immediate tick for manual or external triggers.
 
 ### Default Local Ports
 
@@ -99,7 +136,7 @@ pnpm --filter @flowforge/cron dev
 | `apps/admin-panel` | `http://localhost:3001` | — |
 | `apps/api` | `http://localhost:4000` | `GET http://localhost:4000/health` |
 | `apps/worker` | `http://localhost:10000` | `GET http://localhost:10000/health` |
-| `apps/cron` | — | One-shot schedule dispatch (also runs via GitHub Actions) |
+| `apps/api` scheduler | — | In-process cron inside the API (`SchedulerRunnerService`) |
 
 ## Troubleshooting
 

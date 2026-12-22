@@ -12,6 +12,7 @@ const STALE_EXECUTION_MS = 60 * 60 * 1000;
 
 /**
  * Performs bounded cleanup of expired auth artifacts and stale running executions.
+ * Runs in-process via SchedulerRunnerService.
  */
 export async function runBoundedMaintenance(
   prisma: PrismaClient,

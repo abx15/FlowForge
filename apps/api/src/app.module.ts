@@ -18,7 +18,16 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      // Mirrors Next.js precedence: first existing file wins per variable.
+      envFilePath: [
+        `.env.${process.env.NODE_ENV}.local`,
+        '.env.local',
+        `.env.${process.env.NODE_ENV}`,
+        '.env',
+      ],
+    }),
     CacheModule,
     EmailModule,
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),

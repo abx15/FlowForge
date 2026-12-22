@@ -14,7 +14,7 @@ Use a `pnpm` + Turborepo monorepo with independently deployable applications und
 - **Frontends**: `apps/web-app` and `apps/admin-panel` (Next.js 16, React 19).
 - **Control Plane**: `apps/api` (modular NestJS 12 monolith).
 - **Execution Plane**: `apps/worker` (BullMQ consumer) backed by Redis and PostgreSQL.
-- **Scheduling**: `apps/cron` (plus protected HTTP dispatch endpoint for free-tier GitHub Actions).
+- **Scheduling**: In-process `SchedulerRunnerService` inside `apps/api` (the standalone `apps/cron` package was folded into the API; the protected HTTP dispatch endpoint remains for manual/external triggers).
 - **Sandboxing**: `packages/sandbox` (`@flowforge/sandbox`) — a shared V8 VM sandbox used by `code.run` nodes inside the worker process.
 - **Shared Packages**: `packages/database` (Prisma 6.19.3), `packages/workflow-engine` (pure DAG/condition/template helpers), and `packages/sandbox` (isolated code execution).
 

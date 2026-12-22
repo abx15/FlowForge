@@ -14,7 +14,7 @@ flowchart TB
   subgraph Backend["Backend Services (Render / Node 22)"]
     API["apps/api\nNestJS 12 REST API (:4000)"]
     Worker["apps/worker\nBullMQ Execution Consumer"]
-    Cron["apps/cron\nSchedule Runner"]
+    Scheduler["In-Process Scheduler\n(apps/api)"]
     Sandbox["packages/sandbox\nIsolated VM Sandbox"]
   end
 
@@ -30,8 +30,8 @@ flowchart TB
   Worker -->|"code.run"| Sandbox
   Worker --> Redis
   Worker --> PG
-  Cron --> PG
-  Cron --> Redis
+  Scheduler --> PG
+  Scheduler --> Redis
 ```
 
 ## Service Boundaries
@@ -42,9 +42,9 @@ flowchart TB
 | `apps/admin-panel` | Enterprise console with four independent role dashboards: Super Admin Control Center, Platform Admin Operations, Analyst BI, Support Agent Helpdesk | Separate Next.js 16 app with its own cookie names, role-guarded routes, and API proxy |
 | `apps/api` | Identity, sessions, workspace/platform RBAC, workflow CRUD & validation, schedules, webhook ingress, credentials, AI usage | NestJS 12; never runs long-running nodes inside request handlers |
 | `apps/worker` | Consumes BullMQ jobs, executes immutable workflow versions, records per-step attempts, decrypts credentials server-side | Independent process; refuses to start without `REDIS_URL` |
-| `apps/cron` | Evaluates due schedules and triggers bounded maintenance tasks | Can also be invoked via GitHub Actions calling `POST /api/v1/schedules/dispatch` |
+| `apps/api` (scheduler) | In-process `SchedulerRunnerService` evaluates due schedules and runs bounded maintenance every `SCHEDULER_INTERVAL_MS` (default 60s) | `POST /api/v1/schedules/dispatch` (Bearer `SCHEDULER_SECRET`) forces an immediate tick |
 | `packages/sandbox` | Executes constrained JavaScript transform snippets in an isolated V8 VM context inside the worker | Shared package; no Node globals, payload caps, timeouts |
-| `packages/database` | Prisma schema (`6.19.3`), migrations, and exported client | Shared by API, worker, and cron |
+| `packages/database` | Prisma schema (`6.19.3`), migrations, and exported client | Shared by API and worker |
 | `packages/workflow-engine` | DAG topological ordering, condition evaluation, and `{{key}}` template interpolation | Pure TypeScript shared package |
 
 ## Execution Lifecycle
@@ -97,7 +97,7 @@ The Prisma schema (`packages/database/prisma/schema.prisma`) groups tables into 
 - **Vercel**: `apps/web-app` and `apps/admin-panel` as separate projects.
 - **Render**: `apps/api` and Redis (`flowforge-redis`) defined in [`infrastructure/render/render.yaml`](../../infrastructure/render/render.yaml).
 - **PostgreSQL**: Neon PostgreSQL (with `DATABASE_URL` and `DIRECT_URL` for migrations).
-- **Scheduled Dispatch**: GitHub Actions workflow calling the protected API dispatch endpoint every 10 minutes on the free tier.
+- **Scheduled Dispatch**: In-process `SchedulerRunnerService` inside `apps/api` (every `SCHEDULER_INTERVAL_MS`, default 60s). `POST /api/v1/schedules/dispatch` remains for manual/external triggers.
 
 ## Related Docs
 

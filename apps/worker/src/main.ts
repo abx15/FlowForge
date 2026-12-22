@@ -7,10 +7,17 @@ import { orderGraph, evaluateCondition, isConditionEdgeEnabled, type WorkflowGra
 type ExecutionJob = { executionId: string };
 
 function loadLocalEnv(): void {
-  try {
-    process.loadEnvFile?.();
-  } catch {
-    // Environment variables may already be injected by the runtime (e.g. Render).
+  // Mirrors Next.js precedence: most specific file wins; first loaded takes effect.
+  const nodeEnv = process.env.NODE_ENV;
+  const candidates = nodeEnv
+    ? [`.env.${nodeEnv}.local`, '.env.local', `.env.${nodeEnv}`, '.env']
+    : ['.env.local', '.env'];
+  for (const file of candidates) {
+    try {
+      process.loadEnvFile?.(file);
+    } catch {
+      // Try the next candidate; env vars may also be injected by the runtime (e.g. Render).
+    }
   }
 }
 
