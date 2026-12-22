@@ -128,31 +128,6 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  apps/cron:
-    dependencies:
-      '@flowforge/database':
-        specifier: workspace:*
-        version: link:../../packages/database
-      bullmq:
-        specifier: ^6.9.0
-        version: 6.9.0(ioredis@6.2.0)
-      cron-parser:
-        specifier: ^5.11.0
-        version: 5.11.0
-      ioredis:
-        specifier: ^6.2.0
-        version: 6.2.0
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
   apps/web-app:
     dependencies:
       '@xyflow/react':

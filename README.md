@@ -90,7 +90,7 @@ flowchart LR
   AdminUI -->|"Same-origin proxy / HttpOnly cookies"| API
 
   Hooks["External Webhooks"] -->|"HMAC-SHA256 signed POST"| API
-  GHA["GitHub Actions / Cron"] -->|"Bearer SCHEDULER_SECRET"| API
+  API -.->|"every SCHEDULER_INTERVAL_MS"| Sched["In-Process Scheduler\n(due schedules + maintenance)"]
 
   API --> DB[("PostgreSQL\nPrisma 6.19.3")]
   API --> Redis[("Redis\nBullMQ / Coordination")]
@@ -98,8 +98,8 @@ flowchart LR
 
   Redis --> Worker["apps/worker\nBullMQ Consumer"]
   Worker --> DB
-  Cron["apps/cron\nSchedule Runner"] --> DB
-  Cron --> Redis
+  Sched --> DB
+  Sched --> Redis
 ```
 
 PostgreSQL is the durable source of truth — users, workspaces, workflow versions, executions, step logs, schedules, webhook deliveries, encrypted credentials, AI usage, **support tickets, and audit logs**. Redis holds only queue transport, locks, rate limits, and short-lived coordination.
@@ -125,7 +125,7 @@ flowchart LR
 | `apps/admin-panel` | `@flowforge/admin-panel` | Enterprise console — 4 role dashboards (Next.js 16, `:3001`) |
 | `apps/api` | `@flowforge/api` | NestJS 12 REST API: auth, RBAC, workflows, schedules, webhooks, credentials, platform admin (`:4000`) |
 | `apps/worker` | `@flowforge/worker` | BullMQ job consumer executing immutable workflow versions |
-| `apps/cron` | `@flowforge/cron` | Scheduled job dispatch and maintenance runner |
+| `apps/api` (scheduler) | `SchedulerRunnerService` — in-process cron: due schedule dispatch + maintenance every `SCHEDULER_INTERVAL_MS` |
 | `packages/sandbox` | `@flowforge/sandbox` | Isolated V8 VM sandbox for `code.run` nodes, executed in-process by the worker |
 | `packages/database` | `@flowforge/database` | Prisma schema (`6.19.3`), migrations, generated client |
 | `packages/workflow-engine` | `@flowforge/workflow-engine` | DAG sorting, condition evaluation, template interpolation |
