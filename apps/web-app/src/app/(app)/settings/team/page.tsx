@@ -2,9 +2,9 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useWorkspace } from '../../../../lib/workspace-context';
 
 type Role = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
-type Workspace = { id: string; name: string; role: Role };
 type Member = { id: string; role: Role; createdAt: string; user: { id: string; name: string | null; email: string } };
 type Invitation = { id: string; email: string; role: Role; createdAt: string; expiresAt: string };
 
@@ -17,8 +17,7 @@ const ROLE_HELP: Record<Role, string> = {
 
 export default function TeamPage() {
   const router = useRouter();
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [me, setMe] = useState<{ id: string } | null>(null);
+  const { workspace, workspaceId, user: me, loading: shellLoading, reload: reloadShell } = useWorkspace();
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [email, setEmail] = useState('');
@@ -44,26 +43,29 @@ export default function TeamPage() {
     return data;
   }, [router]);
 
-  const loadTeam = useCallback(async (ws: Workspace) => {
-    setMembers(await api(`workspaces/${ws.id}/members`));
-    setInvitations(ws.role === 'OWNER' || ws.role === 'ADMIN' ? await api(`workspaces/${ws.id}/invitations`) : []);
+  const loadTeam = useCallback(async (wsId: string, role: Role) => {
+    setMembers(await api(`workspaces/${wsId}/members`));
+    setInvitations(role === 'OWNER' || role === 'ADMIN' ? await api(`workspaces/${wsId}/invitations`) : []);
   }, [api]);
 
   useEffect(() => {
+    if (shellLoading) return;
     let alive = true;
     (async () => {
+      setLoading(true);
       try {
-        const [workspaces, profile] = await Promise.all([api('workspaces') as Promise<Workspace[]>, api('auth/me')]);
-        if (!workspaces[0]) throw new Error('No workspace found.');
+        if (!workspace || !workspaceId) throw new Error('No workspace found.');
         if (!alive) return;
-        setWorkspace(workspaces[0]); setWorkspaceName(workspaces[0].name); setMe(profile);
-        await loadTeam(workspaces[0]);
+        setWorkspaceName(workspace.name);
+        await loadTeam(workspaceId, workspace.role as Role);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Unable to load your team.');
       } finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [api, loadTeam]);
+  }, [api, loadTeam, workspace, workspaceId, shellLoading]);
+
+  useEffect(() => { setWorkspaceName(workspace?.name ?? ''); }, [workspace?.name]);
 
   async function run(action: () => Promise<void>, success: string) {
     setBusy(true); setError(''); setMessage('');
@@ -75,27 +77,27 @@ export default function TeamPage() {
     if (!workspace) return;
     void run(async () => {
       await api(`workspaces/${workspace.id}/invitations`, { method: 'POST', body: JSON.stringify({ email, role }) });
-      setEmail(''); await loadTeam(workspace);
+      setEmail(''); await loadTeam(workspace.id, workspace.role as Role);
     }, 'Invitation sent. It stays valid for 7 days.');
   };
   const changeRole = (member: Member, next: 'ADMIN' | 'MEMBER' | 'VIEWER') => workspace && run(async () => {
     await api(`workspaces/${workspace.id}/members/${member.id}`, { method: 'PATCH', body: JSON.stringify({ role: next }) });
-    await loadTeam(workspace);
+    await loadTeam(workspace.id, workspace.role as Role);
   }, 'Role updated.');
   const removeMember = (member: Member) => workspace && window.confirm(`Remove ${member.user.email} from ${workspace.name}?`) && run(async () => {
     await api(`workspaces/${workspace.id}/members/${member.id}`, { method: 'DELETE' });
-    await loadTeam(workspace);
+    await loadTeam(workspace.id, workspace.role as Role);
   }, 'Member removed.');
   const revoke = (invitation: Invitation) => workspace && run(async () => {
     await api(`workspaces/${workspace.id}/invitations/${invitation.id}`, { method: 'DELETE' });
-    await loadTeam(workspace);
+    await loadTeam(workspace.id, workspace.role as Role);
   }, 'Invitation revoked.');
   const rename = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!workspace) return;
     void run(async () => {
-      const updated = await api(`workspaces/${workspace.id}`, { method: 'PATCH', body: JSON.stringify({ name: workspaceName }) });
-      setWorkspace({ ...workspace, name: updated.name });
+      await api(`workspaces/${workspace.id}`, { method: 'PATCH', body: JSON.stringify({ name: workspaceName }) });
+      reloadShell();
     }, 'Workspace renamed.');
   };
   const leave = () => workspace && window.confirm(`Leave ${workspace.name}? You will lose access to its workflows.`) && run(async () => {
@@ -109,7 +111,6 @@ export default function TeamPage() {
 
   return (
     <main className="workflow-page credential-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">WORKSPACE SETTINGS</p>
         <h1>Team &amp; access</h1>

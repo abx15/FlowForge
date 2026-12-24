@@ -192,11 +192,37 @@ export class PlatformAdminService {
         where, skip, take: pageSize, orderBy: { updatedAt: 'desc' },
         include: {
           workspace: { select: { id: true, name: true, slug: true } },
-          _count: { select: { versions: true, executions: { where: { createdAt: { gte: new Date(Date.now() - 7 * DAY_MS) } } } } },
+          _count: { select: { versions: true } },
         },
       }),
     ]);
-    return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+    // Executions live on WorkflowVersion, so a filtered _count is not possible in one query.
+    // Aggregate the last-7-days executions per workflow with a groupBy instead.
+    const since = new Date(Date.now() - 7 * DAY_MS);
+    const workflowIds = items.map((w) => w.id);
+    const executionsLast7Days = workflowIds.length
+      ? await this.prisma.execution.groupBy({
+          by: ['workflowVersionId'],
+          where: { createdAt: { gte: since }, workflowVersion: { workflowId: { in: workflowIds } } },
+          _count: { _all: true },
+        }).then(async (rows) => {
+          const versions = await this.prisma.workflowVersion.findMany({
+            where: { id: { in: rows.map((r) => r.workflowVersionId) } },
+            select: { id: true, workflowId: true },
+          });
+          const versionToWorkflow = new Map(versions.map((v) => [v.id, v.workflowId]));
+          const map = new Map<string, number>();
+          for (const row of rows) {
+            const workflowId = versionToWorkflow.get(row.workflowVersionId);
+            if (workflowId) map.set(workflowId, (map.get(workflowId) ?? 0) + row._count._all);
+          }
+          return map;
+        })
+      : new Map<string, number>();
+    return {
+      items: items.map((w) => ({ ...w, _count: { ...w._count, executions: executionsLast7Days.get(w.id) ?? 0 } })),
+      page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   async listExecutions(q: PageQuery & { status?: string; workspaceId?: string; from?: string; to?: string }) {

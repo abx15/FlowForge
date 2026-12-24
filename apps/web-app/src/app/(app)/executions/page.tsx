@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useWorkspace } from '../../../lib/workspace-context';
 
 type Execution = {
   id: string;
@@ -11,11 +12,9 @@ type Execution = {
   finishedAt?: string | null;
   workflowVersion: { version: number; workflow: { id: string; name: string } };
 };
-type Workspace = { id: string; name: string };
-
 export default function ExecutionsPage() {
   const router = useRouter();
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const { workspace, workspaceId, loading: shellLoading } = useWorkspace();
   const [items, setItems] = useState<Execution[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -30,16 +29,13 @@ export default function ExecutionsPage() {
   }, [router]);
 
   useEffect(() => {
+    if (shellLoading) return;
     let alive = true;
     (async () => {
+      setLoading(true);
       try {
-        const response = await fetch('/api/proxy/workspaces', { cache: 'no-store' });
-        if (response.status === 401) { router.push('/login'); return; }
-        const workspaces: Workspace[] = await response.json();
-        if (!workspaces[0]) throw new Error('No workspace is assigned to this account.');
-        if (!alive) return;
-        setWorkspace(workspaces[0]);
-        await load(workspaces[0].id);
+        if (!workspaceId) throw new Error('No workspace is assigned to this account.');
+        await load(workspaceId);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Unable to load executions.');
       } finally {
@@ -47,11 +43,10 @@ export default function ExecutionsPage() {
       }
     })();
     return () => { alive = false; };
-  }, [load, router]);
+  }, [load, router, workspaceId, shellLoading]);
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">OBSERVABILITY</p>
         <h1>Execution history</h1>

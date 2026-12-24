@@ -7,6 +7,7 @@ import {
   useEdgesState, useNodesState, type Connection, type Edge, type Node, type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { useWorkspace } from '../../../../lib/workspace-context';
 
 type FlowNodeData = {
   label: string;
@@ -57,6 +58,7 @@ const nodeTypes = { condition: ConditionNode };
 export default function WorkflowEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { workspaceId: ctxWorkspaceId, loading: shellLoading } = useWorkspace();
   const [workflow, setWorkflow] = useState<SavedWorkflow | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; version: number; publishedAt?: string | null; createdAt: string }>>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -97,15 +99,11 @@ export default function WorkflowEditorPage() {
   const [staleConflict, setStaleConflict] = useState(false);
 
   useEffect(() => {
+    if (shellLoading || !ctxWorkspaceId) return;
     let alive = true;
     (async () => {
       try {
-        const ws = await fetch('/api/proxy/workspaces');
-        if (ws.status === 401) { router.push('/login'); return; }
-        const list = await ws.json();
-        const firstWorkspace = list[0];
-        if (!firstWorkspace) throw new Error('No workspace found.');
-        if (!alive) return;
+        const firstWorkspace = { id: ctxWorkspaceId };
         setWorkspaceId(firstWorkspace.id);
         const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (credentialsResponse.ok) {
@@ -126,7 +124,7 @@ export default function WorkflowEditorPage() {
       }
     })();
     return () => { alive = false; };
-  }, [params.id, router, setEdges, setNodes]);
+  }, [params.id, router, setEdges, setNodes, ctxWorkspaceId, shellLoading]);
 
   const handleNodesChange = useCallback((changes: Parameters<typeof onNodesChange>[0]) => {
     onNodesChange(changes);

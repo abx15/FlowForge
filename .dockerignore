@@ -1,0 +1,27 @@
+# Dependencies
+**/node_modules
+.pnpm-store
+
+# Build outputs
+**/.next
+**/dist
+**/.turbo
+**/coverage
+
+# Env files — never bake secrets into images
+**/.env
+**/.env.*
+!.env.example
+
+# VCS / editor
+.git
+.gitignore
+.vscode
+.idea
+*.log
+
+# Docs & tests not needed at build time are still copied for workspace installs;
+# keep them out of the image where possible
+docs
+infrastructure
+.github

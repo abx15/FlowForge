@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useWorkspace } from '../../../../lib/workspace-context';
 
-type Workspace = { id: string; name: string; role: string };
 type Usage = { monthStart: string; usedTokens: number; inputTokens: number; outputTokens: number; monthlyTokenLimit: number; remainingTokens: number | null; unlimited: boolean };
 
 export default function UsageSettingsPage() {
   const router = useRouter();
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const { workspace, workspaceId, loading: shellLoading } = useWorkspace();
   const [usage, setUsage] = useState<Usage | null>(null);
   const [limit, setLimit] = useState('0');
   const [busy, setBusy] = useState(false);
@@ -24,22 +24,18 @@ export default function UsageSettingsPage() {
   }, []);
 
   useEffect(() => {
+    if (shellLoading) return;
     let alive = true;
     (async () => {
       try {
-        const response = await fetch('/api/proxy/workspaces', { cache: 'no-store' });
-        if (response.status === 401) { router.push('/login'); return; }
-        const workspaces: Workspace[] = await response.json();
-        if (!workspaces[0]) throw new Error('No workspace found.');
-        if (!alive) return;
-        setWorkspace(workspaces[0]);
-        await loadUsage(workspaces[0].id);
+        if (!workspaceId) throw new Error('No workspace found.');
+        await loadUsage(workspaceId);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Could not load usage.');
       }
     })();
     return () => { alive = false; };
-  }, [loadUsage, router]);
+  }, [loadUsage, router, workspaceId, shellLoading]);
 
   async function saveLimit() {
     if (!workspace) return;
@@ -64,7 +60,6 @@ export default function UsageSettingsPage() {
   const canManage = workspace?.role === 'OWNER' || workspace?.role === 'ADMIN';
   return (
     <main className="workflow-page credential-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">WORKSPACE SETTINGS</p>
         <h1>AI usage & limits</h1>

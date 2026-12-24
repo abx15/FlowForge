@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useWorkspace } from '../../../../lib/workspace-context';
 
 type Step = {
   id: string; nodeId: string; nodeType: string; stepOrder: number; attempt: number; status: string;
@@ -17,23 +18,18 @@ type Execution = {
 export default function ExecutionDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [workspaceId, setWorkspaceId] = useState('');
+  const { workspaceId: ctxWorkspaceId, loading: shellLoading } = useWorkspace();
   const [execution, setExecution] = useState<Execution | null>(null);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
+    if (shellLoading || !ctxWorkspaceId) return;
     let alive = true;
     let poller: ReturnType<typeof setInterval> | undefined;
+    const wid = ctxWorkspaceId;
     (async () => {
       try {
-        const ws = await fetch('/api/proxy/workspaces', { cache: 'no-store' });
-        if (ws.status === 401) { router.push('/login'); return; }
-        const workspaces = await ws.json();
-        if (!workspaces[0]) throw new Error('No workspace found.');
-        const wid = workspaces[0].id;
-        if (!alive) return;
-        setWorkspaceId(wid);
         const loadExecution = async () => {
           const response = await fetch('/api/proxy/executions/' + params.id, { headers: { 'x-workspace-id': wid }, cache: 'no-store' });
           const data = await response.json();
@@ -49,13 +45,13 @@ export default function ExecutionDetailPage() {
       }
     })();
     return () => { alive = false; if (poller) clearInterval(poller); };
-  }, [params.id, router]);
+  }, [params.id, router, ctxWorkspaceId, shellLoading]);
 
   async function cancel() {
-    if (!workspaceId || !execution) return;
+    if (!ctxWorkspaceId || !execution) return;
     setCancelling(true); setError('');
     try {
-      const response = await fetch('/api/proxy/executions/' + execution.id + '/cancel', { method: 'POST', headers: { 'x-workspace-id': workspaceId } });
+      const response = await fetch('/api/proxy/executions/' + execution.id + '/cancel', { method: 'POST', headers: { 'x-workspace-id': ctxWorkspaceId } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? 'Could not cancel execution.');
       setExecution((current) => current ? { ...current, status: data.status === 'CANCELLED' ? 'CANCELLED' : current.status } : current);
@@ -66,7 +62,6 @@ export default function ExecutionDetailPage() {
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/executions">All executions</a></header>
       <section>
         <p className="eyebrow">EXECUTION DETAILS</p>
         <h1>{execution?.workflowVersion.workflow.name ?? 'Execution'}</h1>

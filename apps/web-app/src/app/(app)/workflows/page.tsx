@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useWorkspace } from '../../../lib/workspace-context';
 
 type Workflow = { id: string; name: string; description?: string | null; status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED' | string; updatedAt: string };
-type Workspace = { id: string; name: string; role: string };
 
 export default function WorkflowsPage() {
+  const { workspace, workspaceId, loading: shellLoading } = useWorkspace();
   const [items, setItems] = useState<Workflow[]>([]);
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
@@ -27,23 +27,20 @@ export default function WorkflowsPage() {
   }
 
   useEffect(() => {
+    if (shellLoading) return;
     let active = true;
     (async () => {
+      setLoading(true);
       try {
-        const response = await fetch('/api/proxy/workspaces');
-        if (response.status === 401) { location.href = '/login'; return; }
-        const workspaces: Workspace[] = await response.json();
-        const firstWorkspace = workspaces[0];
-        if (!firstWorkspace) throw new Error('No workspace is assigned to this account.');
-        if (!active) return;
-        setWorkspace(firstWorkspace);
-        await loadWorkflows(firstWorkspace.id);
+        if (!workspaceId) throw new Error('No workspace is assigned to this account.');
+        await loadWorkflows(workspaceId);
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : 'Unable to load workflows.');
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, shellLoading]);
 
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -104,7 +101,6 @@ export default function WorkflowsPage() {
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">AUTOMATION</p><h1>Your workflows</h1>
         <p className="auth-muted">Create and manage automations in {workspace?.name ?? 'your workspace'}.</p>

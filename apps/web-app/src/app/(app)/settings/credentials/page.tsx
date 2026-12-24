@@ -2,13 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useWorkspace } from '../../../../lib/workspace-context';
 
 type Credential = { id: string; name: string; provider: string; createdAt: string; updatedAt: string };
-type Workspace = { id: string; name: string; role: string };
 
 export default function CredentialsPage() {
   const router = useRouter();
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const { workspace, workspaceId, loading: shellLoading } = useWorkspace();
   const [items, setItems] = useState<Credential[]>([]);
   const [name, setName] = useState('');
   const [provider, setProvider] = useState('openai');
@@ -27,22 +27,19 @@ export default function CredentialsPage() {
   }, []);
 
   useEffect(() => {
+    if (shellLoading) return;
     let alive = true;
     (async () => {
+      setLoading(true);
       try {
-        const response = await fetch('/api/proxy/workspaces', { cache: 'no-store' });
-        if (response.status === 401) { router.push('/login'); return; }
-        const workspaces: Workspace[] = await response.json();
-        if (!workspaces[0]) throw new Error('No workspace found.');
-        if (!alive) return;
-        setWorkspace(workspaces[0]);
-        await load(workspaces[0].id);
+        if (!workspaceId) throw new Error('No workspace found.');
+        await load(workspaceId);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Unable to load credentials.');
       } finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [load, router]);
+  }, [load, router, workspaceId, shellLoading]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,7 +83,6 @@ export default function CredentialsPage() {
   const canManage = workspace?.role === 'OWNER' || workspace?.role === 'ADMIN';
   return (
     <main className="workflow-page credential-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/dashboard">Overview</a></header>
       <section>
         <p className="eyebrow">WORKSPACE SETTINGS</p>
         <h1>Credential vault</h1>

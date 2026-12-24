@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useWorkspace } from '../../../lib/workspace-context';
 
-type Workspace = { id: string; name: string };
 type Template = { id: string; name: string; description: string; category: string; requiresCredential?: boolean };
 type Credential = { id: string; name: string; provider: string };
 
 export default function TemplatesPage() {
   const router = useRouter();
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const { workspace, workspaceId, loading: shellLoading } = useWorkspace();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -18,18 +18,14 @@ export default function TemplatesPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (shellLoading) return;
     let alive = true;
     (async () => {
       try {
-        const ws = await fetch('/api/proxy/workspaces', { cache: 'no-store' });
-        if (ws.status === 401) { router.push('/login'); return; }
-        const list: Workspace[] = await ws.json();
-        if (!list[0]) throw new Error('No workspace found.');
-        if (!alive) return;
-        setWorkspace(list[0]);
+        if (!workspaceId) throw new Error('No workspace found.');
         const [templateResponse, credentialResponse] = await Promise.all([
-          fetch('/api/proxy/workflow-templates', { headers: { 'x-workspace-id': list[0].id } }),
-          fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': list[0].id } }),
+          fetch('/api/proxy/workflow-templates', { headers: { 'x-workspace-id': workspaceId } }),
+          fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': workspaceId } }),
         ]);
         const templateData = await templateResponse.json();
         if (!templateResponse.ok) throw new Error(templateData.message ?? 'Could not load templates.');
@@ -46,7 +42,7 @@ export default function TemplatesPage() {
       }
     })();
     return () => { alive = false; };
-  }, [router]);
+  }, [router, workspaceId, shellLoading]);
 
   async function create(template: Template) {
     if (!workspace) return;
@@ -70,7 +66,6 @@ export default function TemplatesPage() {
 
   return (
     <main className="workflow-page">
-      <header><a className="auth-brand" href="/dashboard"><img className="brand-img" src="/icon.png" alt="" /> FlowForge</a><a href="/workflows">Workflows</a></header>
       <section>
         <p className="eyebrow">STARTER LIBRARY</p>
         <h1>Workflow templates</h1>

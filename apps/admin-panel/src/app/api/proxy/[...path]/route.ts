@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshCoordinator } from '../../../../lib/refresh-coordinator';
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const apiBase = process.env.API_BASE_URL;
@@ -19,25 +20,43 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   };
 
   let accessToken = request.cookies.get('flowforge_admin_access')?.value;
-  const refreshToken = request.cookies.get('flowforge_admin_refresh')?.value;
+  let refreshToken = request.cookies.get('flowforge_admin_refresh')?.value;
+  let rotated = false;
+  let clearCookies = false;
   let upstream: Response;
-  if (accessToken) upstream = await send(accessToken);
-  else upstream = new Response(JSON.stringify({ message: 'Not authenticated.' }), { status: 401, headers: { 'content-type': 'application/json' } });
 
-  let rotated: { accessToken: string; refreshToken: string } | null = null;
+  if (accessToken) {
+    upstream = await send(accessToken);
+  } else {
+    upstream = new Response(JSON.stringify({ message: 'Not authenticated.' }), { status: 401, headers: { 'content-type': 'application/json' } });
+  }
+
   if (upstream.status === 401 && refreshToken) {
-    const refreshResponse = await fetch(`${base}/api/v1/auth/refresh`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ refreshToken }), cache: 'no-store',
-    }).catch(() => null);
-    if (refreshResponse?.ok) {
-      const tokens = await refreshResponse.json();
-      if (tokens.accessToken && tokens.refreshToken) {
-        accessToken = tokens.accessToken;
-        rotated = { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
-        upstream = await send(tokens.accessToken);
-      }
+    // Concurrent requests share one refresh (tokens rotate, so only the first exchange can succeed).
+    let refreshStatus = 0; // 0 = network error / timeout
+    const refreshed = await refreshCoordinator.refresh(refreshToken, async () => {
+      const res = await fetch(`${base}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(55_000),
+      }).catch(() => null);
+      refreshStatus = res?.status ?? 0;
+      if (!res?.ok) return null;
+      const json = await res.json().catch(() => null);
+      return json?.accessToken && json?.refreshToken ? { accessToken: json.accessToken as string, refreshToken: json.refreshToken as string } : null;
+    });
+    if (refreshed) {
+      accessToken = refreshed.accessToken;
+      refreshToken = refreshed.refreshToken;
+      rotated = true;
+      upstream = await send(accessToken);
+    } else if (refreshStatus >= 400 && refreshStatus < 500) {
+      // The API said the refresh token is invalid/expired: the session is really over.
+      clearCookies = true;
     }
+    // Network errors / 5xx must NOT sign the user out.
   }
 
   const response = new NextResponse(await upstream.arrayBuffer(), {
@@ -46,9 +65,10 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   });
   if (rotated) {
     const secure = process.env.NODE_ENV === 'production';
-    response.cookies.set('flowforge_admin_access', rotated.accessToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 15 * 60 });
-    response.cookies.set('flowforge_admin_refresh', rotated.refreshToken, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
-  } else if (upstream.status === 401 && refreshToken) {
+    response.cookies.set('flowforge_admin_access', accessToken!, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 15 * 60 });
+    response.cookies.set('flowforge_admin_refresh', refreshToken!, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
+  }
+  if (clearCookies) {
     response.cookies.delete('flowforge_admin_access');
     response.cookies.delete('flowforge_admin_refresh');
   }

@@ -1,3 +1,10 @@
 import type { NextConfig } from 'next';
-const nextConfig: NextConfig = { poweredByHeader: false };
+import path from 'node:path';
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  output: 'standalone',
+  outputFileTracingRoot: path.join(__dirname, '../../'),
+};
+
 export default nextConfig;
