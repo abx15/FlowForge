@@ -1,0 +1,51 @@
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN     "failedLoginAttempts" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "lockedUntil" TIMESTAMP(3);
+
+-- AlterTable
+ALTER TABLE "EmailVerificationToken" ADD COLUMN     "attempts" INTEGER NOT NULL DEFAULT 0;
+
+-- AlterTable
+ALTER TABLE "PasswordResetToken" ADD COLUMN     "attempts" INTEGER NOT NULL DEFAULT 0;
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'LOGIN_FAILED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'LOGIN_SUCCEEDED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'PASSWORD_CHANGED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'PASSWORD_RESET';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'EMAIL_VERIFIED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_CREATED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_RENAMED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_DELETED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_MEMBER_INVITED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_MEMBER_ROLE_CHANGED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_MEMBER_REMOVED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_MEMBER_LEFT';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_INVITATION_REVOKED';
+
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'WORKSPACE_AI_LIMIT_CHANGED';

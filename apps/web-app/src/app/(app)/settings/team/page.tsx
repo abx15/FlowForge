@@ -24,6 +24,7 @@ export default function TeamPage() {
   const [role, setRole] = useState<'ADMIN' | 'MEMBER' | 'VIEWER'>('MEMBER');
   const [workspaceName, setWorkspaceName] = useState('');
   const [confirmName, setConfirmName] = useState('');
+  const [transferTarget, setTransferTarget] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -104,6 +105,12 @@ export default function TeamPage() {
     await api(`workspaces/${workspace.id}/leave`, { method: 'POST' });
     window.location.assign('/dashboard');
   }, 'You left the workspace.');
+  const transferOwnership = () => workspace && window.confirm('Transfer ownership to the selected member? You will become an admin.') && run(async () => {
+    await api(`workspaces/${workspace.id}/transfer`, { method: 'POST', body: JSON.stringify({ membershipId: transferTarget }) });
+    setTransferTarget('');
+    reloadShell();
+    await loadTeam(workspace.id, 'ADMIN');
+  }, 'Ownership transferred. You are now an admin.');
   const deleteWorkspace = () => workspace && run(async () => {
     await api(`workspaces/${workspace.id}?confirmName=${encodeURIComponent(confirmName)}`, { method: 'DELETE' });
     window.location.assign('/dashboard');
@@ -177,6 +184,18 @@ export default function TeamPage() {
                   <div className="credential-actions"><button disabled={busy || workspaceName.trim() === workspace.name}>Rename</button></div>
                 </form>
               </>
+            )}
+
+            {isOwner && members.filter((m) => m.role !== 'OWNER').length > 0 && (
+              <div className="credential-form">
+                <h2>Transfer ownership</h2>
+                <p className="auth-muted">Hand the workspace over to another member. You will become an admin.</p>
+                <label>New owner<select value={transferTarget} onChange={(e) => setTransferTarget(e.target.value)}>
+                  <option value="">Select a member…</option>
+                  {members.filter((m) => m.role !== 'OWNER').map((m) => <option key={m.id} value={m.id}>{m.user.name || m.user.email} ({m.role.toLowerCase()})</option>)}
+                </select></label>
+                <div className="credential-actions"><button disabled={busy || !transferTarget} onClick={transferOwnership}>Transfer ownership</button></div>
+              </div>
             )}
 
             <h2 className="execution-section-title">Danger zone</h2>

@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useWorkspace } from '../lib/workspace-context';
+import { AnnouncementBanner } from './announcement-banner';
 
 const initials = (s: string) => s.trim().split(/\s+/).slice(0, 2).map((x) => x[0]?.toUpperCase() ?? '').join('') || 'FF';
 
@@ -10,6 +11,7 @@ const baseNav = [
   { href: '/workflows', label: 'Workflows', icon: '⌘' },
   { href: '/templates', label: 'Templates', icon: '▦' },
   { href: '/executions', label: 'Executions', icon: '↗' },
+  { href: '/support', label: 'Support', icon: '✉' },
 ];
 const adminNav = [
   { href: '/settings/team', label: 'Team', icon: '☰' },
@@ -23,6 +25,7 @@ const pageTitles: Array<[string, string]> = [
   ['/workflows', 'Workflows'],
   ['/templates', 'Templates'],
   ['/executions', 'Executions'],
+  ['/support', 'Support'],
   ['/settings/team', 'Team'],
   ['/settings/credentials', 'Credentials'],
   ['/settings/usage', 'AI usage'],
@@ -87,6 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <a className="topbar-avatar" href="/settings/security" title="Account security" aria-label="Account security">{initials(user?.name ?? user?.email ?? 'FF')}</a>
           </div>
         </header>
+        <AnnouncementBanner />
         {children}
       </section>
     </main>

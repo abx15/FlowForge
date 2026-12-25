@@ -3,6 +3,7 @@ import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { encryptCredentialSecret } from './credential-crypto';
+import { auditEvent } from '../../common/audit';
 
 type CredentialInput = { name?: string; provider?: string; secret?: string };
 
@@ -27,10 +28,12 @@ export class CredentialsService {
     try { secretCiphertext = encryptCredentialSecret(input.secret); }
     catch { throw new ServiceUnavailableException('Credential encryption is not configured. Set CREDENTIAL_ENCRYPTION_KEY.'); }
     try {
-      return await this.prisma.workspaceCredential.create({
+      const created = await this.prisma.workspaceCredential.create({
         data: { workspaceId, name, provider: input.provider, secretCiphertext },
         select: { id: true, name: true, provider: true, createdAt: true, updatedAt: true },
       });
+      void auditEvent(this.prisma, userId, 'CREDENTIAL_CREATED', 'WorkspaceCredential', created.id, { workspaceId, name: created.name, provider: created.provider });
+      return created;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('A credential with this name already exists in the workspace.');
@@ -50,11 +53,13 @@ export class CredentialsService {
       catch { throw new ServiceUnavailableException('Credential encryption is not configured. Set CREDENTIAL_ENCRYPTION_KEY.'); }
     }
     try {
-      return await this.prisma.workspaceCredential.update({
+      const updated = await this.prisma.workspaceCredential.update({
         where: { id: credentialId },
         data: { name: input.name?.trim(), provider: input.provider, secretCiphertext },
         select: { id: true, name: true, provider: true, createdAt: true, updatedAt: true },
       });
+      void auditEvent(this.prisma, userId, 'CREDENTIAL_UPDATED', 'WorkspaceCredential', credentialId, { workspaceId, name: updated.name, provider: updated.provider, secretRotated: input.secret !== undefined });
+      return updated;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('A credential with this name already exists in the workspace.');
@@ -65,9 +70,10 @@ export class CredentialsService {
 
   async remove(userId: string, workspaceId: string, credentialId: string) {
     await this.workspaces.assertCanManageCredentials(userId, workspaceId);
-    const credential = await this.prisma.workspaceCredential.findFirst({ where: { id: credentialId, workspaceId }, select: { id: true } });
+    const credential = await this.prisma.workspaceCredential.findFirst({ where: { id: credentialId, workspaceId }, select: { id: true, name: true } });
     if (!credential) throw new NotFoundException('Credential not found.');
     await this.prisma.workspaceCredential.delete({ where: { id: credentialId } });
+    void auditEvent(this.prisma, userId, 'CREDENTIAL_DELETED', 'WorkspaceCredential', credentialId, { workspaceId, name: credential.name });
     return { success: true };
   }
 }

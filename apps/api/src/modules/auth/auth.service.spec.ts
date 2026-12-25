@@ -10,9 +10,10 @@ const hashCode = (userId: string, code: string) => createHash('sha256').update(`
 const makeService = (overrides: Record<string, any> = {}) => {
   const prisma = {
     refreshSession: { findUnique: async () => null, updateMany: async () => ({ count: 0 }), create: async () => ({}) },
-    emailVerificationToken: { findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
-    passwordResetToken: { findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
-    user: { update: async () => ({}) },
+    emailVerificationToken: { findUnique: async () => null, findFirst: async () => null, update: async () => ({}), updateMany: async () => ({ count: 0 }) },
+    passwordResetToken: { findUnique: async () => null, findFirst: async () => null, update: async () => ({}), updateMany: async () => ({ count: 0 }) },
+    user: { findUnique: async () => null, update: async () => ({}) },
+    auditLog: { create: async () => ({}) },
     $transaction: async (callback: any) => callback(prisma),
     ...overrides,
   };
@@ -97,7 +98,7 @@ test('updateProfile trims the name and rejects too-short names', async () => {
 test('verifyEmailWithCode rejects an invalid code', async () => {
   const { service } = makeService({
     user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }) },
-    emailVerificationToken: { findFirst: async () => ({ id: 'vt-1', userId: 'user-1', tokenHash: hashCode('user-1', '654321'), consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }) },
+    emailVerificationToken: { findFirst: async () => ({ id: 'vt-1', userId: 'user-1', tokenHash: hashCode('user-1', '654321'), attempts: 0, consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }), update: async () => ({}) },
   });
   await assert.rejects(() => service.verifyEmailWithCode('a@b.co', '000000'), BadRequestException);
 });
@@ -115,9 +116,11 @@ test('verifyEmailWithCode verifies the user and consumes the code', async () => 
   const prisma: any = {
     user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }), update: async () => { updates.push('user'); return {}; } },
     emailVerificationToken: {
-      findFirst: async () => ({ id: 'vt-1', userId: 'user-1', tokenHash: hashCode('user-1', '123456'), consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }),
+      findFirst: async () => ({ id: 'vt-1', userId: 'user-1', tokenHash: hashCode('user-1', '123456'), attempts: 0, consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }),
+      update: async () => ({}),
       updateMany: async () => ({ count: 1 }),
     },
+    auditLog: { create: async () => ({}) },
     $transaction: async (cb: any) => cb(prisma),
   };
   const { service } = makeService(prisma);
@@ -129,7 +132,7 @@ test('verifyEmailWithCode verifies the user and consumes the code', async () => 
 test('resetPasswordWithCode rejects an invalid code', async () => {
   const { service } = makeService({
     user: { findUnique: async () => ({ id: 'user-1', email: 'a@b.co' }) },
-    passwordResetToken: { findFirst: async () => ({ id: 'rt-1', userId: 'user-1', tokenHash: hashCode('user-1', '111111'), consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }) },
+    passwordResetToken: { findFirst: async () => ({ id: 'rt-1', userId: 'user-1', tokenHash: hashCode('user-1', '111111'), attempts: 0, consumedAt: null, expiresAt: new Date(Date.now() + 60_000) }), update: async () => ({}) },
   });
   await assert.rejects(() => service.resetPasswordWithCode('a@b.co', '999999', 'a-long-enough-password'), BadRequestException);
 });

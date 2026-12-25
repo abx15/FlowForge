@@ -1,10 +1,12 @@
 import {
-  BadRequestException, ConflictException, Injectable, UnauthorizedException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.module';
 import { EmailService } from '../../common/email/email.service';
+import { AuditAction, Prisma } from '@flowforge/database';
+import { assertPasswordPolicy } from '../../common/password-policy';
 import * as argon2 from 'argon2';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 
@@ -20,6 +22,9 @@ const safeEqual = (a: string, b: string) => {
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CODE_TTL_MS = 10 * 60 * 1000;
+const MAX_CODE_ATTEMPTS = 5;
+const MAX_LOGIN_ATTEMPTS = 10;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -30,6 +35,7 @@ export class AuthService {
     if (await this.prisma.user.findUnique({ where: { email }, select: { id: true } })) {
       throw new ConflictException('An account with this email already exists.');
     }
+    assertPasswordPolicy(input.password, [input.email, input.name]);
     const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
     const slugBase = input.workspaceName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'workspace';
     const user = await this.prisma.$transaction(async (tx) => {
@@ -53,12 +59,31 @@ export class AuthService {
   }
 
   async login(input: { email: string; password: string }, meta: ClientMeta) {
+    const email = input.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({
-      where: { email: input.email.trim().toLowerCase() },
+      where: { email },
       include: { memberships: { include: { workspace: true }, orderBy: { createdAt: 'asc' } } },
     });
-    if (!user || !(await argon2.verify(user.passwordHash, input.password))) {
+    if (!user) {
+      void this.audit(undefined, 'LOGIN_FAILED', 'User', email, { reason: 'unknown_email' });
       throw new UnauthorizedException('Invalid email or password.');
+    }
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      void this.audit(user.id, 'LOGIN_FAILED', 'User', user.id, { reason: 'locked' });
+      throw new UnauthorizedException('Too many failed sign-in attempts. Try again in a few minutes.');
+    }
+    if (!(await argon2.verify(user.passwordHash, input.password))) {
+      const attempts = user.failedLoginAttempts + 1;
+      const locked = attempts >= MAX_LOGIN_ATTEMPTS;
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: locked ? 0 : attempts, lockedUntil: locked ? new Date(Date.now() + LOGIN_LOCKOUT_MS) : null },
+      });
+      void this.audit(user.id, 'LOGIN_FAILED', 'User', user.id, { attempts, locked });
+      throw new UnauthorizedException('Invalid email or password.');
+    }
+    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
     }
     if (user.suspendedAt) {
       throw new UnauthorizedException('This account has been suspended. Contact support.');
@@ -66,6 +91,7 @@ export class AuthService {
     if (process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && !user.emailVerifiedAt) {
       throw new UnauthorizedException('Please verify your email before signing in.');
     }
+    void this.audit(user.id, 'LOGIN_SUCCEEDED', 'User', user.id, {});
     return this.createSession(user, meta);
   }
 
@@ -155,7 +181,11 @@ export class AuthService {
           orderBy: { createdAt: 'desc' },
         })
       : null;
-    if (!user || !record || !safeEqual(record.tokenHash, hashCode(user.id, code.trim()))) {
+    if (!user || !record) {
+      throw new BadRequestException('Verification code is invalid or expired.');
+    }
+    if (!safeEqual(record.tokenHash, hashCode(user.id, code.trim()))) {
+      await this.registerFailedCodeAttempt('emailVerificationToken', record.id, record.attempts);
       throw new BadRequestException('Verification code is invalid or expired.');
     }
     await this.prisma.$transaction(async (tx) => {
@@ -172,6 +202,7 @@ export class AuthService {
         data: { consumedAt: new Date() },
       });
     });
+    void this.audit(user.id, 'EMAIL_VERIFIED', 'User', user.id, { method: 'code' });
     return { success: true, emailVerified: true };
   }
 
@@ -192,6 +223,7 @@ export class AuthService {
         data: { consumedAt: new Date() },
       });
     });
+    void this.audit(record.userId, 'EMAIL_VERIFIED', 'User', record.userId, { method: 'link' });
     return { success: true, emailVerified: true };
   }
 
@@ -219,9 +251,14 @@ export class AuthService {
           orderBy: { createdAt: 'desc' },
         })
       : null;
-    if (!user || !record || !safeEqual(record.tokenHash, hashCode(user.id, code.trim()))) {
+    if (!user || !record) {
       throw new BadRequestException('Password reset code is invalid or expired.');
     }
+    if (!safeEqual(record.tokenHash, hashCode(user.id, code.trim()))) {
+      await this.registerFailedCodeAttempt('passwordResetToken', record.id, record.attempts);
+      throw new BadRequestException('Password reset code is invalid or expired.');
+    }
+    assertPasswordPolicy(password, [user.email, user.name]);
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.passwordResetToken.updateMany({
@@ -241,12 +278,15 @@ export class AuthService {
         data: { revokedAt: new Date() },
       });
     });
+    void this.audit(user.id, 'PASSWORD_RESET', 'User', user.id, { method: 'code' });
     return { success: true, message: 'Password updated. Please sign in again.' };
   }
 
   async resetPassword(token: string, password: string) {
     const record = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash: hashToken(token) } });
     if (!record || record.consumedAt || record.expiresAt <= new Date()) throw new BadRequestException('Password reset link is invalid or expired.');
+    const owner = await this.prisma.user.findUnique({ where: { id: record.userId }, select: { email: true, name: true } });
+    assertPasswordPolicy(password, [owner?.email, owner?.name]);
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.passwordResetToken.updateMany({
@@ -266,12 +306,13 @@ export class AuthService {
         data: { revokedAt: new Date() },
       });
     });
+    void this.audit(record.userId, 'PASSWORD_RESET', 'User', record.userId, { method: 'link' });
     return { success: true, message: 'Password updated. Please sign in again.' };
   }
 
   /** Changes the password for a signed-in user and signs out every other session. */
   async changePassword(userId: string, currentSessionId: string | undefined, currentPassword: string, newPassword: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, passwordHash: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, passwordHash: true } });
     if (!user) throw new UnauthorizedException('Account not found.');
     if (!(await argon2.verify(user.passwordHash, currentPassword))) {
       throw new UnauthorizedException('Current password is incorrect.');
@@ -279,6 +320,7 @@ export class AuthService {
     if (currentPassword === newPassword) {
       throw new BadRequestException('Choose a new password that is different from your current password.');
     }
+    assertPasswordPolicy(newPassword, [user.email, user.name]);
     const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
@@ -287,6 +329,7 @@ export class AuthService {
         data: { revokedAt: new Date() },
       });
     });
+    void this.audit(userId, 'PASSWORD_CHANGED', 'User', userId, {});
     return { success: true, message: 'Password updated. Other devices have been signed out.' };
   }
 
@@ -301,6 +344,154 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, emailVerifiedAt: true, platformRole: true, createdAt: true } });
     if (!user) throw new UnauthorizedException('Account not found.');
     return { ...user, emailVerified: Boolean(user.emailVerifiedAt) };
+  }
+
+  /** Permanently deletes the account. Workspaces solely owned by the user are deleted too. */
+  async deleteAccount(userId: string, password: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, passwordHash: true, platformRole: true },
+    });
+    if (!user) throw new UnauthorizedException('Account not found.');
+    if (user.platformRole === 'SUPERADMIN') {
+      throw new ForbiddenException('Superadmin accounts cannot self-delete. Ask another superadmin to change your role first.');
+    }
+    if (!(await argon2.verify(user.passwordHash, password))) {
+      throw new UnauthorizedException('Password is incorrect.');
+    }
+    const owned = await this.prisma.workspace.findMany({
+      where: { ownerId: userId },
+      select: { id: true, name: true, _count: { select: { memberships: true } } },
+    });
+    const shared = owned.filter((workspace) => workspace._count.memberships > 1);
+    if (shared.length) {
+      throw new BadRequestException(
+        `You own workspace(s) with other members (${shared.map((w) => w.name).join(', ')}). Remove the other members first.`,
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: { actorId: userId, action: 'ACCOUNT_DELETED', entityType: 'User', entityId: userId, metadata: { email: user.email } },
+      });
+      // Tickets the user reported are removed; tickets assigned to them are unassigned.
+      await tx.supportTicket.deleteMany({ where: { customerId: userId } });
+      await tx.supportTicket.updateMany({ where: { assigneeId: userId }, data: { assigneeId: null } });
+      await tx.workspace.deleteMany({ where: { ownerId: userId } });
+      await tx.user.delete({ where: { id: userId } });
+    });
+    return { success: true };
+  }
+
+  /** GDPR-style export of everything we store about the user. */
+  async exportData(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true, email: true, name: true, platformRole: true, emailVerifiedAt: true, createdAt: true,
+        memberships: { include: { workspace: { select: { id: true, name: true, slug: true, createdAt: true } } } },
+        refreshSessions: { where: { revokedAt: null }, select: { userAgent: true, ipAddress: true, createdAt: true, expiresAt: true } },
+        sentInvitations: { select: { email: true, role: true, expiresAt: true, acceptedAt: true, createdAt: true } },
+      },
+    });
+    if (!user) throw new UnauthorizedException('Account not found.');
+    const tickets = await this.prisma.supportTicket.findMany({
+      where: { OR: [{ customerId: userId }, { assigneeId: userId }] },
+      select: { id: true, ticketNumber: true, subject: true, status: true, priority: true, createdAt: true, resolvedAt: true, closedAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: {
+        id: user.id, email: user.email, name: user.name, platformRole: user.platformRole,
+        emailVerified: Boolean(user.emailVerifiedAt), createdAt: user.createdAt,
+      },
+      memberships: user.memberships.map((m) => ({ workspace: m.workspace, role: m.role, joinedAt: m.createdAt })),
+      sessions: user.refreshSessions,
+      sentInvitations: user.sentInvitations,
+      supportTickets: tickets,
+    };
+  }
+
+  /** Starts an email change: sends a 6-digit code to the NEW address. */
+  async requestEmailChange(userId: string, newEmailInput: string) {
+    const newEmail = newEmailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!user) throw new UnauthorizedException('Account not found.');
+    if (newEmail === user.email.toLowerCase()) {
+      throw new BadRequestException('This is already your email address.');
+    }
+    if (await this.prisma.user.findUnique({ where: { email: newEmail }, select: { id: true } })) {
+      throw new ConflictException('This email address is already in use.');
+    }
+    const code = generateCode();
+    await this.prisma.emailChangeRequest.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
+    await this.prisma.emailChangeRequest.create({
+      data: { userId, newEmail, tokenHash: hashToken(`${userId}:${newEmail}:${code}`), expiresAt: new Date(Date.now() + CODE_TTL_MS) },
+    });
+    await this.sendEmailChangeEmail(newEmail, code).catch(() => undefined);
+    return {
+      success: true,
+      message: `A verification code was sent to ${newEmail}.`,
+      ...(process.env.NODE_ENV !== 'production' ? { developmentEmailChangeCode: code } : {}),
+    };
+  }
+
+  /** Confirms an email change with the code sent to the new address. */
+  async confirmEmailChange(userId: string, newEmailInput: string, code: string) {
+    const newEmail = newEmailInput.trim().toLowerCase();
+    const record = await this.prisma.emailChangeRequest.findFirst({
+      where: { userId, newEmail, consumedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!record || !safeEqual(record.tokenHash, hashToken(`${userId}:${record.newEmail}:${code.trim()}`))) {
+      if (record) {
+        const attempts = record.attempts + 1;
+        await this.prisma.emailChangeRequest.update({
+          where: { id: record.id },
+          data: { attempts, ...(attempts >= MAX_CODE_ATTEMPTS ? { consumedAt: new Date() } : {}) },
+        });
+      }
+      throw new BadRequestException('Verification code is invalid or expired.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.emailChangeRequest.updateMany({
+        where: { id: record.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Verification code is invalid, expired, or already used.');
+      }
+      const taken = await tx.user.findUnique({ where: { email: record.newEmail }, select: { id: true } });
+      if (taken) throw new ConflictException('This email address is already in use.');
+      await tx.user.update({ where: { id: userId }, data: { email: record.newEmail } });
+      await tx.emailChangeRequest.updateMany({
+        where: { userId, id: { not: record.id }, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: { actorId: userId, action: 'EMAIL_CHANGED', entityType: 'User', entityId: userId, metadata: { newEmail: record.newEmail } },
+      });
+    });
+    return { success: true, email: record.newEmail };
+  }
+
+  /** Counts a wrong code entry; after MAX_CODE_ATTEMPTS the challenge is burned. */
+  private async registerFailedCodeAttempt(tokenModel: 'emailVerificationToken' | 'passwordResetToken', id: string, attempts: number) {
+    const next = attempts + 1;
+    const data = { attempts: next, ...(next >= MAX_CODE_ATTEMPTS ? { consumedAt: new Date() } : {}) };
+    if (tokenModel === 'emailVerificationToken') {
+      await this.prisma.emailVerificationToken.update({ where: { id }, data });
+    } else {
+      await this.prisma.passwordResetToken.update({ where: { id }, data });
+    }
+  }
+
+  private audit(actorId: string | undefined, action: AuditAction, entityType: string, entityId: string, metadata?: Record<string, unknown>) {
+    return Promise.resolve()
+      .then(() => this.prisma.auditLog.create({
+        data: { actorId, action, entityType, entityId, metadata: metadata as Prisma.InputJsonValue | undefined },
+      }))
+      .catch(() => undefined);
   }
 
   private async createVerificationChallenge(userId: string) {
@@ -356,6 +547,19 @@ export class AuthService {
         <p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:24px 0">${code}</p>
         <p style="color:#666;font-size:13px">This code expires in 10 minutes. If you didn't create a FlowForge account, you can ignore this email.</p>
         <p><a href="${link}">Or verify with one click</a></p>
+      </div>`,
+    });
+  }
+
+  private async sendEmailChangeEmail(to: string, code: string) {
+    await this.email.send({
+      to,
+      subject: 'Confirm your new FlowForge email',
+      html: `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto">
+        <h2>Confirm your new email</h2>
+        <p>Enter this code in FlowForge to finish changing your account email:</p>
+        <p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:24px 0">${code}</p>
+        <p style="color:#666;font-size:13px">This code expires in 10 minutes. If you didn't request an email change, you can ignore this email.</p>
       </div>`,
     });
   }

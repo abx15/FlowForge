@@ -21,6 +21,10 @@ export default function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [emailChangeSent, setEmailChangeSent] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -83,6 +87,46 @@ export default function SecurityPage() {
     await api('auth/resend-verification', { method: 'POST', body: JSON.stringify({ email: profile.email }) });
   }, 'If your email still needs verification, a new link is on its way.');
 
+  const requestEmailChange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void run(async () => {
+      await api('auth/change-email/request', { method: 'POST', body: JSON.stringify({ email: newEmail }) });
+      setEmailChangeSent(true);
+    }, `Verification code sent to ${newEmail}.`);
+  };
+
+  const resendEmailCode = () => void run(async () => {
+    await api('auth/change-email/request', { method: 'POST', body: JSON.stringify({ email: newEmail }) });
+  }, `Verification code re-sent to ${newEmail}.`);
+
+  const confirmEmailChange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void run(async () => {
+      const result = await api('auth/change-email/confirm', { method: 'POST', body: JSON.stringify({ email: newEmail, code: emailCode }) });
+      setProfile((p) => (p ? { ...p, email: result.email } : p));
+      setNewEmail(''); setEmailCode(''); setEmailChangeSent(false);
+    }, 'Email address updated.');
+  };
+
+  const exportData = () => run(async () => {
+    const data = await api('auth/me/export');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `flowforge-data-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    URL.revokeObjectURL(url);
+  }, 'Your data export has been downloaded.');
+
+  const deleteAccount = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!window.confirm('Permanently delete your account? This cannot be undone.')) return;
+    void run(async () => {
+      await api('auth/me', { method: 'DELETE', body: JSON.stringify({ password: deletePassword }) });
+      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+      window.location.assign('/');
+    }, 'Account deleted.');
+  };
+
   async function signOut(everywhere: boolean) {
     setBusy(true);
     try { if (everywhere) await api('auth/logout-all', { method: 'POST' }); } catch { /* sign out locally anyway */ }
@@ -116,6 +160,22 @@ export default function SecurityPage() {
               <div className="credential-actions"><button disabled={busy}>{busy ? 'Saving…' : 'Update password'}</button></div>
             </form>
 
+            <form className="credential-form" onSubmit={requestEmailChange}>
+              <h2>Change email</h2>
+              <label>New email<input type="email" value={newEmail} onChange={(e) => { setNewEmail(e.target.value); setEmailChangeSent(false); }} required /></label>
+              {!emailChangeSent
+                ? <div className="credential-actions"><button disabled={busy || !newEmail}>Send verification code</button></div>
+                : (
+                  <>
+                    <label>Verification code<input value={emailCode} onChange={(e) => setEmailCode(e.target.value)} inputMode="numeric" minLength={6} maxLength={6} required /></label>
+                    <div className="credential-actions">
+                      <button disabled={busy || emailCode.length !== 6}>Confirm new email</button>
+                      <button type="button" disabled={busy} onClick={resendEmailCode}>Resend code</button>
+                    </div>
+                  </>
+                )}
+            </form>
+
             <h2 className="execution-section-title">Active sessions ({sessions.length})</h2>
             <div className="credential-list">
               {sessions.map((session) => (
@@ -131,6 +191,18 @@ export default function SecurityPage() {
               <button disabled={busy} onClick={() => signOut(false)}>Sign out</button>
               <button disabled={busy} onClick={() => window.confirm('Sign out of FlowForge on every device?') && signOut(true)}>Sign out everywhere</button>
             </div>
+
+            <div className="credential-actions">
+              <button type="button" disabled={busy} onClick={exportData}>Download my data</button>
+            </div>
+
+            <h2 className="execution-section-title">Danger zone</h2>
+            <form className="credential-form" onSubmit={deleteAccount}>
+              <h2>Delete account</h2>
+              <p className="auth-muted">Permanently deletes your account, sessions and any workspaces you solely own. Workspaces with other members must be handed over first.</p>
+              <label>Password<input type="password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} autoComplete="current-password" required /></label>
+              <div className="credential-actions"><button disabled={busy || !deletePassword}>Delete my account</button></div>
+            </form>
           </>
         )}
       </section>
