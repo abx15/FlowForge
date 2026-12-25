@@ -43,6 +43,11 @@ export class EmailService {
       port,
       secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      // Without these, a hung SMTP connection (e.g. a blocked outbound port)
+      // stalls the calling request until the upstream proxy times out.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
     });
     return this.transporter;
   }

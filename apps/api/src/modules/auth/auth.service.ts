@@ -41,7 +41,8 @@ export class AuthService {
       return { ...created, memberships: [{ workspace, role: 'OWNER' }] };
     });
     const verification = await this.createVerificationChallenge(user.id);
-    await this.sendVerificationEmail(email, verification.code);
+    // Don't block signup on SMTP — delivery is best-effort and EmailService never throws.
+    void this.sendVerificationEmail(email, verification.code).catch(() => undefined);
     const session = await this.createSession(user, meta);
     return {
       ...session,
