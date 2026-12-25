@@ -8,8 +8,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 4000
       - key: WEB_APP_URL
         value: https://flowforge-web-nine.vercel.app
       - key: ADMIN_APP_URL
