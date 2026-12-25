@@ -1,0 +1,29 @@
+name: API keep-alive
+
+# Render free web services sleep after ~15 min of inactivity and take ~60s
+# to cold-boot. Pinging /health every 10 minutes keeps the API warm so
+# logins and requests stay fast.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping API health endpoint
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 \
+              'https://flowforge-api-rpm1.onrender.com/health' || true)
+            echo "attempt $attempt -> HTTP $code"
+            if [ "$code" = '200' ]; then break; fi
+            [ "$attempt" = 3 ] && exit 1
+            sleep 20
+          done
+
+      - name: Ping worker health endpoint
+        run: |
+          curl -s -o /dev/null -w 'worker -> HTTP %{http_code}\n' --max-time 90 \
+            'https://flowforge-worker.onrender.com/health' || true
