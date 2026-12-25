@@ -1,0 +1,70 @@
+services:
+  - type: web
+    name: flowforge-api
+    env: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: WEB_APP_URL
+        value: https://flowforge-web-nine.vercel.app
+      - key: ADMIN_APP_URL
+        value: https://flowforge-admin-flax.vercel.app
+      - key: API_PUBLIC_URL
+        value: https://flowforge-api-rpm1.onrender.com
+      - key: DATABASE_URL
+        sync: false  # Set manually from Neon
+      - key: DIRECT_URL
+        sync: false  # Set manually from Neon
+      - key: REDIS_URL
+        sync: false  # Set manually from Render Key Value
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: SCHEDULER_SECRET
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: 465
+      - key: SMTP_SECURE
+        value: true
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: false
+      - key: SCHEDULER_INTERVAL_MS
+        value: 60000
+
+  - type: worker
+    name: flowforge-worker
+    env: docker
+    dockerfilePath: ./apps/worker/Dockerfile
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: WORKER_CONCURRENCY
+        value: 3
+      - key: EXECUTION_TIMEOUT_MS
+        value: 300000
