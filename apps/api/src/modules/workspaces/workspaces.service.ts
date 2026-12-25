@@ -4,6 +4,7 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.module';
 import { EmailService } from '../../common/email/email.service';
+import { auditEvent } from '../../common/audit';
 
 const hashToken = (value: string) => createHash('sha256').update(value).digest('hex');
 const createToken = () => randomBytes(32).toString('base64url');
@@ -27,6 +28,9 @@ export class WorkspacesService {
       });
       await tx.membership.create({ data: { userId, workspaceId: workspace.id, role: 'OWNER' } });
       return { ...workspace, role: 'OWNER' };
+    }).then((workspace) => {
+      void auditEvent(this.prisma, userId, 'WORKSPACE_CREATED', 'Workspace', workspace.id, { name: workspace.name });
+      return workspace;
     });
   }
 
@@ -87,11 +91,13 @@ export class WorkspacesService {
     if (!Number.isInteger(limit) || limit < 0 || limit > 10_000_000) {
       throw new BadRequestException('Monthly AI token limit must be between 0 and 10,000,000. Use 0 for unlimited.');
     }
-    return this.prisma.workspace.update({
+    const updated = await this.prisma.workspace.update({
       where: { id: workspaceId },
       data: { aiMonthlyTokenLimit: limit },
       select: { id: true, aiMonthlyTokenLimit: true },
     });
+    void auditEvent(this.prisma, userId, 'WORKSPACE_AI_LIMIT_CHANGED', 'Workspace', workspaceId, { aiMonthlyTokenLimit: limit });
+    return updated;
   }
 
   async invite(userId: string, workspaceId: string, emailInput: string, role: Exclude<WorkspaceRole, 'OWNER'>) {
@@ -117,6 +123,7 @@ export class WorkspacesService {
     });
     const inviteUrl = `${process.env.WEB_APP_URL ?? 'http://localhost:3000'}/accept-invitation?token=${encodeURIComponent(token)}`;
     await this.sendInvitationEmail(email, workspace.name, inviteUrl);
+    void auditEvent(this.prisma, userId, 'WORKSPACE_MEMBER_INVITED', 'WorkspaceInvitation', invitation.id, { workspaceId, email, role });
     return {
       id: invitation.id, email: invitation.email, role: invitation.role,
       expiresAt: invitation.expiresAt,
@@ -133,7 +140,7 @@ export class WorkspacesService {
     if (!user || user.email.toLowerCase() !== invitation.email.toLowerCase()) {
       throw new ForbiddenException('Sign in with the email address that received this invitation.');
     }
-    await this.prisma.$transaction([
+    const [membership] = await this.prisma.$transaction([
       this.prisma.membership.upsert({
         where: { userId_workspaceId: { userId, workspaceId: invitation.workspaceId } },
         create: { userId, workspaceId: invitation.workspaceId, role: invitation.role },
@@ -141,6 +148,7 @@ export class WorkspacesService {
       }),
       this.prisma.workspaceInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } }),
     ]);
+    void auditEvent(this.prisma, userId, 'WORKSPACE_MEMBER_JOINED', 'Membership', membership.id, { workspaceId: invitation.workspaceId, role: invitation.role });
     return { success: true, workspaceId: invitation.workspaceId, role: invitation.role };
   }
 
@@ -160,7 +168,9 @@ export class WorkspacesService {
     if (target.role === 'OWNER') throw new ForbiddenException('Workspace ownership cannot be changed through member role updates.');
     if (target.role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the owner can modify an admin.');
     if (role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the owner can promote a member to admin.');
-    return this.prisma.membership.update({ where: { id: membershipId }, data: { role } });
+    const updated = await this.prisma.membership.update({ where: { id: membershipId }, data: { role } });
+    void auditEvent(this.prisma, actorId, 'WORKSPACE_MEMBER_ROLE_CHANGED', 'Membership', membershipId, { workspaceId, role });
+    return updated;
   }
 
   async removeMember(actorId: string, workspaceId: string, membershipId: string) {
@@ -170,6 +180,7 @@ export class WorkspacesService {
     if (target.role === 'OWNER') throw new ForbiddenException('The workspace owner cannot be removed.');
     if (target.role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the owner can remove an admin.');
     await this.prisma.membership.delete({ where: { id: membershipId } });
+    void auditEvent(this.prisma, actorId, 'WORKSPACE_MEMBER_REMOVED', 'Membership', membershipId, { workspaceId, removedUserId: target.userId, removedRole: target.role });
     return { success: true };
   }
 
@@ -188,7 +199,29 @@ export class WorkspacesService {
     if (!invitation) throw new NotFoundException('Invitation not found.');
     if (invitation.role === 'ADMIN' && actor.role !== 'OWNER') throw new ForbiddenException('Only the owner can revoke an admin invitation.');
     await this.prisma.workspaceInvitation.delete({ where: { id: invitationId } });
+    void auditEvent(this.prisma, userId, 'WORKSPACE_INVITATION_REVOKED', 'WorkspaceInvitation', invitationId, { workspaceId, email: invitation.email });
     return { success: true };
+  }
+
+  /** Transfers ownership to another member; the previous owner becomes an ADMIN. */
+  async transferOwnership(actorId: string, workspaceId: string, targetMembershipId: string) {
+    const actor = await this.assertMember(actorId, workspaceId);
+    if (actor.role !== 'OWNER') throw new ForbiddenException('Only the workspace owner can transfer ownership.');
+    const target = await this.prisma.membership.findFirst({
+      where: { id: targetMembershipId, workspaceId },
+      include: { user: { select: { id: true, email: true } } },
+    });
+    if (!target) throw new NotFoundException('Workspace member not found.');
+    if (target.userId === actorId || target.role === 'OWNER') {
+      throw new BadRequestException('Choose a different member to receive ownership.');
+    }
+    await this.prisma.$transaction([
+      this.prisma.membership.update({ where: { id: target.id }, data: { role: 'OWNER' } }),
+      this.prisma.membership.update({ where: { id: actor.id }, data: { role: 'ADMIN' } }),
+      this.prisma.workspace.update({ where: { id: workspaceId }, data: { ownerId: target.userId } }),
+    ]);
+    void auditEvent(this.prisma, actorId, 'WORKSPACE_OWNERSHIP_TRANSFERRED', 'Workspace', workspaceId, { fromUserId: actorId, toUserId: target.userId, toEmail: target.user.email });
+    return { success: true, ownerId: target.userId };
   }
 
   async leave(userId: string, workspaceId: string) {
@@ -197,6 +230,7 @@ export class WorkspacesService {
       throw new BadRequestException('The owner cannot leave the workspace. Delete the workspace instead.');
     }
     await this.prisma.membership.delete({ where: { id: membership.id } });
+    void auditEvent(this.prisma, userId, 'WORKSPACE_MEMBER_LEFT', 'Membership', membership.id, { workspaceId });
     return { success: true };
   }
 
@@ -204,7 +238,9 @@ export class WorkspacesService {
     await this.assertCanManageMembers(userId, workspaceId);
     const name = nameInput.trim();
     if (name.length < 2) throw new BadRequestException('Workspace name must be at least 2 characters.');
-    return this.prisma.workspace.update({ where: { id: workspaceId }, data: { name }, select: { id: true, name: true, slug: true } });
+    const renamed = await this.prisma.workspace.update({ where: { id: workspaceId }, data: { name }, select: { id: true, name: true, slug: true } });
+    void auditEvent(this.prisma, userId, 'WORKSPACE_RENAMED', 'Workspace', workspaceId, { name });
+    return renamed;
   }
 
   async deleteWorkspace(userId: string, workspaceId: string, confirmName: string) {
@@ -216,6 +252,7 @@ export class WorkspacesService {
       throw new BadRequestException('Type the exact workspace name to confirm deletion.');
     }
     await this.prisma.workspace.delete({ where: { id: workspaceId } });
+    void auditEvent(this.prisma, userId, 'WORKSPACE_DELETED', 'Workspace', workspaceId, { name: workspace.name });
     return { success: true };
   }
 

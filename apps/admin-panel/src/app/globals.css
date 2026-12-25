@@ -538,3 +538,65 @@ a { color: inherit; }
     display: flex;
   }
 }
+
+/* ==========================================================================
+   Dashboard v2 — role themes, hero headers, motion, chart polish
+   ========================================================================== */
+
+.ff-shell { --accent: #18765e; --accent-soft: #e8f5ee; --accent-ink: #125d49; }
+.ff-shell.role-superadmin { --accent: #7c3aed; --accent-soft: #f1eafe; --accent-ink: #5b21b6; }
+.ff-shell.role-platform-admin { --accent: #2563eb; --accent-soft: #e8f0fe; --accent-ink: #1d4ed8; }
+.ff-shell.role-analyst { --accent: #0d9488; --accent-soft: #e6f7f5; --accent-ink: #0f766e; }
+.ff-shell.role-support { --accent: #d97706; --accent-soft: #fdf3e3; --accent-ink: #b45309; }
+
+.ff-topbar small { color: var(--accent); }
+.ff-chip.active { background: var(--accent); border-color: var(--accent); }
+.ff-btn.primary { background: var(--accent); border-color: var(--accent); }
+.ff-btn.primary:hover:not(:disabled) { background: var(--accent-ink); }
+.ff-link { color: var(--accent); }
+.ff-sidebar nav a.active { border-left-color: var(--accent); color: #a8e5bf; }
+.ff-status { border-color: var(--accent-soft); background: var(--accent-soft); color: var(--accent-ink); }
+.showcase-pill { color: var(--accent) !important; }
+.ff-hero .ff-hero-kicker{color:#ffffffd9}
+
+/* Role hero banner */
+.ff-hero{position:relative;overflow:hidden;border-radius:16px;padding:24px 26px;margin-bottom:20px;color:#fff;
+  background:linear-gradient(120deg,#173d30,#1f5c46 55%,#18765e);box-shadow:0 14px 34px #173d3022}
+.ff-hero-superadmin{background:linear-gradient(120deg,#2e1065,#4c1d95 55%,#6d28d9)}
+.ff-hero-platform{background:linear-gradient(120deg,#172554,#1e3a8a 55%,#2563eb)}
+.ff-hero-analyst{background:linear-gradient(120deg,#042f2e,#0f766e 55%,#14b8a6)}
+.ff-hero-support{background:linear-gradient(120deg,#431407,#92400e 55%,#d97706)}
+.ff-hero-copy{position:relative;z-index:2;max-width:640px}
+.ff-hero-kicker{margin:0 0 8px;font:600 10px var(--admin-mono);letter-spacing:2px;opacity:.85}
+.ff-hero h2{margin:0 0 8px;font:700 clamp(20px,2.4vw,28px) var(--admin-display);letter-spacing:-.8px}
+.ff-hero-sub{margin:0;font-size:12.5px;line-height:1.6;opacity:.85;max-width:520px}
+.ff-hero-stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:16px}
+.ff-hero-stat{display:grid;gap:2px}
+.ff-hero-stat b{font:800 20px var(--admin-display);letter-spacing:-.5px}
+.ff-hero-stat small{font-size:9px;letter-spacing:1.2px;text-transform:uppercase;opacity:.75}
+.ff-hero-stat.good b{color:#86efac}.ff-hero-stat.warn b{color:#fcd34d}.ff-hero-stat.bad b{color:#fca5a5}
+.ff-hero-orb{position:absolute;border-radius:50%;filter:blur(2px);opacity:.35;z-index:1;pointer-events:none}
+.ff-hero-orb-1{width:220px;height:220px;right:-50px;top:-70px;background:radial-gradient(circle,#ffffff55,transparent 65%)}
+.ff-hero-orb-2{width:160px;height:160px;right:120px;bottom:-80px;background:radial-gradient(circle,#ffffff33,transparent 65%)}
+
+/* Stat cards: hover lift + staggered entrance */
+.ff-stat{transition:transform .18s ease, box-shadow .18s ease}
+.ff-stat:hover{transform:translateY(-3px);box-shadow:0 14px 30px #173d3012}
+.ff-sparkline{display:block}
+
+@keyframes ff-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.ff-content>*{animation:ff-rise .4s ease both}
+.ff-content>*:nth-child(2){animation-delay:.05s}
+.ff-content>*:nth-child(3){animation-delay:.1s}
+.ff-content>*:nth-child(4){animation-delay:.15s}
+
+/* Chart hover polish */
+.ff-chart rect{transition:opacity .15s}
+.ff-chart rect:hover{opacity:.72}
+.ff-chart path[stroke]{transition:stroke-width .15s}
+.ff-chart:hover path[stroke]{stroke-width:2.6}
+
+@media (prefers-reduced-motion:reduce){
+  .ff-content>*{animation:none}
+  .ff-stat{transition:none}
+}

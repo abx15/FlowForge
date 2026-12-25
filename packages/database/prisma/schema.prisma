@@ -25,6 +25,8 @@ model User {
   passwordHash        String
   emailVerifiedAt     DateTime?
   suspendedAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   memberships         Membership[]
@@ -32,11 +34,13 @@ model User {
   refreshSessions     RefreshSession[]
   verificationTokens  EmailVerificationToken[]
   passwordResetTokens PasswordResetToken[]
+  emailChangeRequests EmailChangeRequest[]
   sentInvitations     WorkspaceInvitation[] @relation("InvitationSender")
   assignedTickets     SupportTicket[]     @relation("TicketAssignee")
   reportedTickets     SupportTicket[]
   ticketMessages      TicketMessage[]
   auditLogs           AuditLog[]          @relation("AuditActor")
+  announcements       Announcement[]      @relation("AnnouncementAuthor")
 }
 
 model RefreshSession {
@@ -57,6 +61,7 @@ model EmailVerificationToken {
   id        String   @id @default(cuid())
   userId    String
   tokenHash String   @unique
+  attempts  Int      @default(0)
   expiresAt DateTime
   consumedAt DateTime?
   createdAt DateTime @default(now())
@@ -69,10 +74,25 @@ model PasswordResetToken {
   id        String   @id @default(cuid())
   userId    String
   tokenHash String   @unique
+  attempts  Int      @default(0)
   expiresAt DateTime
   consumedAt DateTime?
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, consumedAt])
+  @@index([expiresAt])
+}
+
+model EmailChangeRequest {
+  id         String    @id @default(cuid())
+  userId     String
+  newEmail   String
+  tokenHash  String    @unique
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([userId, consumedAt])
   @@index([expiresAt])
 }
@@ -366,6 +386,30 @@ enum AuditAction {
   TICKET_UPDATED
   TICKET_MESSAGE_ADDED
   CONFIG_CHANGED
+  LOGIN_FAILED
+  LOGIN_SUCCEEDED
+  PASSWORD_CHANGED
+  PASSWORD_RESET
+  EMAIL_VERIFIED
+  WORKSPACE_CREATED
+  WORKSPACE_RENAMED
+  WORKSPACE_DELETED
+  WORKSPACE_MEMBER_INVITED
+  WORKSPACE_MEMBER_ROLE_CHANGED
+  WORKSPACE_MEMBER_REMOVED
+  WORKSPACE_MEMBER_LEFT
+  WORKSPACE_INVITATION_REVOKED
+  WORKSPACE_AI_LIMIT_CHANGED
+  WORKSPACE_MEMBER_JOINED
+  EMAIL_CHANGED
+  ACCOUNT_DELETED
+  CREDENTIAL_CREATED
+  CREDENTIAL_UPDATED
+  CREDENTIAL_DELETED
+  WORKSPACE_OWNERSHIP_TRANSFERRED
+  ANNOUNCEMENT_CREATED
+  ANNOUNCEMENT_UPDATED
+  ANNOUNCEMENT_DELETED
 }
 
 model AuditLog {
@@ -379,6 +423,20 @@ model AuditLog {
   actor      User?       @relation("AuditActor", fields: [actorId], references: [id])
   @@index([createdAt])
   @@index([entityType, entityId])
+}
+
+model Announcement {
+  id          String    @id @default(cuid())
+  title       String
+  body        String
+  severity    String    @default("INFO")
+  active      Boolean   @default(true)
+  publishedAt DateTime  @default(now())
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdBy   User?     @relation("AnnouncementAuthor", fields: [createdById], references: [id])
+  @@index([active, publishedAt])
 }
 
 model AIUsageRecord {

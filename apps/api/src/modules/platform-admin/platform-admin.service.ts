@@ -21,7 +21,7 @@ const pageParams = (q: PageQuery) => {
 export class PlatformAdminService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private audit(actorId: string | undefined, action: 'USER_ROLE_CHANGED' | 'USER_SUSPENDED' | 'USER_REINSTATED' | 'TICKET_CREATED' | 'TICKET_UPDATED' | 'TICKET_MESSAGE_ADDED', entityType: string, entityId: string, metadata?: Record<string, unknown>) {
+  private audit(actorId: string | undefined, action: 'USER_ROLE_CHANGED' | 'USER_SUSPENDED' | 'USER_REINSTATED' | 'TICKET_CREATED' | 'TICKET_UPDATED' | 'TICKET_MESSAGE_ADDED' | 'ANNOUNCEMENT_CREATED' | 'ANNOUNCEMENT_UPDATED' | 'ANNOUNCEMENT_DELETED', entityType: string, entityId: string, metadata?: Record<string, unknown>) {
     return this.prisma.auditLog.create({ data: { actorId, action, entityType, entityId, metadata: metadata as Prisma.InputJsonValue | undefined } }).catch(() => undefined);
   }
 
@@ -122,6 +122,8 @@ export class PlatformAdminService {
     else if (q.status === 'unverified') where.emailVerifiedAt = null;
     else if (q.status === 'active') where = { ...where, emailVerifiedAt: { not: null }, suspendedAt: null };
     const isSuper = actor.platformRole === 'SUPERADMIN';
+    // Non-superadmins only ever see standard user accounts — platform staff are hidden.
+    if (!isSuper) where.platformRole = 'USER';
     const [total, items] = await Promise.all([
       this.prisma.user.count({ where }),
       this.prisma.user.findMany({
@@ -136,8 +138,6 @@ export class PlatformAdminService {
       items: items.map((u) => ({
         ...u,
         status: u.suspendedAt ? 'SUSPENDED' : u.emailVerifiedAt ? 'ACTIVE' : 'PENDING',
-        // Non-superadmins never see privileged accounts in management lists.
-        ...(isSuper ? {} : {}),
       })),
       page, pageSize, total, totalPages: Math.ceil(total / pageSize),
     };
@@ -663,6 +663,58 @@ export class PlatformAdminService {
     }
     await this.audit(actor.sub, suspend ? 'USER_SUSPENDED' : 'USER_REINSTATED', 'User', userId, { email: user.email });
     return { ...updated, status: updated.suspendedAt ? 'SUSPENDED' : 'ACTIVE' };
+  }
+
+  // ---------------------------------------------------------- ANNOUNCEMENTS
+
+  async listAnnouncements(q: PageQuery) {
+    const { page, pageSize, skip } = pageParams(q);
+    const [total, items] = await Promise.all([
+      this.prisma.announcement.count(),
+      this.prisma.announcement.findMany({
+        skip, take: pageSize, orderBy: { createdAt: 'desc' },
+        include: { createdBy: { select: { id: true, email: true, name: true } } },
+      }),
+    ]);
+    return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  async createAnnouncement(actor: Actor, input: { title: string; body: string; severity?: string; active?: boolean }) {
+    const announcement = await this.prisma.announcement.create({
+      data: {
+        title: input.title.trim(),
+        body: input.body.trim(),
+        severity: (input.severity ?? 'INFO').toUpperCase(),
+        active: input.active ?? true,
+        createdById: actor.sub,
+      },
+    });
+    await this.audit(actor.sub, 'ANNOUNCEMENT_CREATED', 'Announcement', announcement.id, { title: announcement.title });
+    return announcement;
+  }
+
+  async updateAnnouncement(actor: Actor, id: string, input: { title?: string; body?: string; severity?: string; active?: boolean }) {
+    const existing = await this.prisma.announcement.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Announcement not found.');
+    const updated = await this.prisma.announcement.update({
+      where: { id },
+      data: {
+        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+        ...(input.body !== undefined ? { body: input.body.trim() } : {}),
+        ...(input.severity !== undefined ? { severity: input.severity.toUpperCase() } : {}),
+        ...(input.active !== undefined ? { active: input.active } : {}),
+      },
+    });
+    await this.audit(actor.sub, 'ANNOUNCEMENT_UPDATED', 'Announcement', id, { title: updated.title });
+    return updated;
+  }
+
+  async deleteAnnouncement(actor: Actor, id: string) {
+    const existing = await this.prisma.announcement.findUnique({ where: { id }, select: { id: true, title: true } });
+    if (!existing) throw new NotFoundException('Announcement not found.');
+    await this.prisma.announcement.delete({ where: { id } });
+    await this.audit(actor.sub, 'ANNOUNCEMENT_DELETED', 'Announcement', id, { title: existing.title });
+    return { success: true };
   }
 
   // ---------------------------------------------------------------- AUDIT LOG

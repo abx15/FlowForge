@@ -20,6 +20,7 @@ class ChangePasswordDto {
   @IsString() @MinLength(10) @MaxLength(128) newPassword!: string;
 }
 class UpdateProfileDto { @IsString() @MinLength(2) @MaxLength(80) name!: string; }
+class DeleteAccountDto { @IsString() @MinLength(1) @MaxLength(128) password!: string; }
 class ResetPasswordDto extends TokenDto { @IsString() @MinLength(10) @MaxLength(128) password!: string; }
 class EmailCodeDto { @IsEmail() email!: string; @IsString() @MinLength(6) @MaxLength(6) code!: string; }
 class ResetPasswordCodeDto extends EmailCodeDto { @IsString() @MinLength(10) @MaxLength(128) password!: string; }
@@ -45,6 +46,10 @@ export class AuthController {
 
   @Get('me') @UseGuards(AccessTokenGuard) me(@Req() req: AuthenticatedRequest) { return this.auth.me(req.user.sub); }
   @Patch('me') @UseGuards(AccessTokenGuard) updateProfile(@Req() req: AuthenticatedRequest, @Body() body: UpdateProfileDto) { return this.auth.updateProfile(req.user.sub, body); }
+  @Get('me/export') @UseGuards(AccessTokenGuard) exportData(@Req() req: AuthenticatedRequest) { return this.auth.exportData(req.user.sub); }
+  @Delete('me') @UseGuards(AccessTokenGuard) @Throttle({ default: { limit: 5, ttl: 60_000 } }) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: DeleteAccountDto) { return this.auth.deleteAccount(req.user.sub, body.password); }
+  @Post('change-email/request') @UseGuards(AccessTokenGuard) @Throttle({ default: { limit: 3, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) requestEmailChange(@Req() req: AuthenticatedRequest, @Body() body: EmailDto) { return this.auth.requestEmailChange(req.user.sub, body.email); }
+  @Post('change-email/confirm') @UseGuards(AccessTokenGuard) @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(HttpStatus.OK) confirmEmailChange(@Req() req: AuthenticatedRequest, @Body() body: EmailCodeDto) { return this.auth.confirmEmailChange(req.user.sub, body.email, body.code); }
   @Post('change-password') @UseGuards(AccessTokenGuard) @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(HttpStatus.OK)
   changePassword(@Req() req: AuthenticatedRequest, @Body() body: ChangePasswordDto) { return this.auth.changePassword(req.user.sub, req.user.sid, body.currentPassword, body.newPassword); }
   @Get('sessions') @UseGuards(AccessTokenGuard) sessions(@Req() req: AuthenticatedRequest) { return this.auth.listSessions(req.user.sub, req.user.sid); }

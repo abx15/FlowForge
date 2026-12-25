@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, qs, type Page } from '../../lib/api';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Field, fmtDate, fmtMs, fmtNum, Pager, Select, Skeleton, Stat, statusTone, Toolbar } from '../../components/ui';
 import { DonutChart } from '../../components/charts';
+import { RoleHero } from '../../components/hero';
 import { useResource } from '../../components/shell';
 import { NewTicketForm, TicketDetailPanel, TicketTable, type Ticket } from '../../components/tickets';
 
@@ -70,12 +71,24 @@ function usePaged<T>(path: string, deps: unknown[] = []) {
 }
 
 function OverviewTab() {
-  const { data, loading, error, reload } = useResource<Overview>('platform/admin/overview');
+  const { data, loading, error, reload } = useResource<Overview>('platform/admin/overview', 30000);
   if (loading) return <Skeleton rows={8} />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   const uptime = `${Math.floor(data.system.uptimeSeconds / 3600)}h ${Math.floor((data.system.uptimeSeconds % 3600) / 60)}m`;
   return (
     <>
+      <RoleHero
+        tone="superadmin"
+        kicker="SUPERADMIN · MISSION CONTROL"
+        title="Platform command center"
+        subtitle={`Live view of ${fmtNum(data.users.total)} users, ${fmtNum(data.organizations.total)} organizations and the execution fleet. Auto-refreshes every 30s.`}
+        stats={[
+          { label: 'Users', value: fmtNum(data.users.total) },
+          { label: 'Executions today', value: fmtNum(data.executions.today), tone: data.executions.today ? 'good' : undefined },
+          { label: 'Queue depth', value: `${data.executions.queue.queued}q / ${data.executions.queue.running}r`, tone: data.executions.queue.failed > 10 ? 'bad' : undefined },
+          { label: 'Uptime', value: uptime, tone: data.system.database === 'ok' ? 'good' : 'bad' },
+        ]}
+      />
       <div className="ff-stats">
         <Stat label="Total users" value={fmtNum(data.users.total)} hint={`${data.users.active} active · ${data.users.unverified} pending · ${data.users.suspended} suspended`} />
         <Stat label="Organizations" value={fmtNum(data.organizations.total)} hint={`${data.organizations.newLast7Days} new this week`} />

@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useWorkspace } from '../../../lib/workspace-context';
+import { CountUp, ExecutionActivityChart, Sparkline, SuccessGauge, type DayBucket } from '../../../components/dashboard-widgets';
 
 type Workflow = { id: string; name: string; description?: string | null; status: string; updatedAt: string };
 type Execution = {
@@ -38,6 +39,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState('');
+  const [execFilter, setExecFilter] = useState<string>('ALL');
 
   async function json(response: Response) {
     const data = await response.json().catch(() => ({}));
@@ -49,7 +51,7 @@ export default function HomePage() {
     const canAdmin = role === 'OWNER' || role === 'ADMIN';
     const [wfRes, exRes, memRes, usageRes] = await Promise.all([
       fetch('/api/proxy/workflows', { headers: { 'x-workspace-id': id }, cache: 'no-store' }),
-      fetch('/api/proxy/executions?take=20', { headers: { 'x-workspace-id': id }, cache: 'no-store' }),
+      fetch('/api/proxy/executions?take=60', { headers: { 'x-workspace-id': id }, cache: 'no-store' }),
       canAdmin
         ? fetch(`/api/proxy/workspaces/${id}/members`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : []))
         : Promise.resolve([]),
@@ -113,10 +115,37 @@ export default function HomePage() {
   }, {});
   const settled = (execCounts.SUCCEEDED ?? 0) + (execCounts.FAILED ?? 0);
   const successRate = settled ? Math.round(((execCounts.SUCCEEDED ?? 0) / settled) * 100) : null;
-  const recentExecs = executions.slice(0, 6);
+  const filteredExecs = execFilter === 'ALL' ? executions : executions.filter((e) => e.status === execFilter);
+  const recentExecs = filteredExecs.slice(0, 6);
   const roleCounts = members.reduce<Record<string, number>>((acc, m) => { acc[m.role] = (acc[m.role] ?? 0) + 1; return acc; }, {});
   const usagePct = aiUsage && !aiUsage.unlimited && aiUsage.monthlyTokenLimit > 0
     ? Math.min(100, Math.round((aiUsage.usedTokens / aiUsage.monthlyTokenLimit) * 100)) : null;
+
+  // Last 14 days of execution activity for the chart.
+  const activityBuckets = useMemo<DayBucket[]>(() => {
+    const days: DayBucket[] = [];
+    const now = new Date();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      days.push({ label: d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }), total: 0, succeeded: 0, failed: 0, other: 0 });
+    }
+    const index = new Map(days.map((d, i) => [d.label, i]));
+    for (const e of executions) {
+      const d = new Date(e.createdAt);
+      if (Number.isNaN(d.getTime())) continue;
+      const key = d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
+      const b = days[index.get(key) ?? -1];
+      if (!b) continue;
+      b.total++;
+      if (e.status === 'SUCCEEDED') b.succeeded++;
+      else if (e.status === 'FAILED' || e.status === 'CANCELLED') b.failed++;
+      else b.other++;
+    }
+    return days;
+  }, [executions]);
+
+  const execSpark = useMemo(() => activityBuckets.map((b) => b.total), [activityBuckets]);
+  const totalRuns14d = activityBuckets.reduce((a, b) => a + b.total, 0);
 
   if (loading) return <div className="dashboard-loading"><img className="brand-img" src="/icon.png" alt="FlowForge" /><p>Preparing your workspace…</p></div>;
   const name = user?.name?.trim() || user?.email?.split('@')[0] || 'there';
@@ -137,7 +166,7 @@ export default function HomePage() {
       ];
 
   return (
-    <div className="dashboard-content">
+    <div className={`dashboard-content dash-role-${roleAccent.toLowerCase()}`}>
         <div className="dashboard-heading"><div><p className="dashboard-eyebrow">{eyebrow}</p><h1>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}, {name.split(' ')[0]}.</h1><p>{isViewer ? `You're exploring ${selected?.name ?? 'your workspace'} with view-only access.` : `Here's what's happening across ${selected?.name ?? 'your workspace'}.`}</p></div>{canWrite ? <a className="dashboard-primary" href="/workflows"><span>＋</span> Create workflow</a> : <a className="dashboard-primary dashboard-primary-ghost" href="/workflows">Browse workflows <span>→</span></a>}</div>
         {error && <div className="dashboard-error" role="alert"><span>{error}</span><button onClick={() => { setLoading(true); void loadDashboard(); }}>Try again</button></div>}
 
@@ -157,11 +186,22 @@ export default function HomePage() {
 
         {/* Metrics */}
         <div className="dashboard-metrics">
-          <article className="metric-card"><div className="metric-top"><span className="metric-icon mint">⌘</span><span className="metric-caption">WORKSPACE</span></div><strong>{workflows.length}</strong><p>Total workflows</p><small>Across this workspace</small></article>
-          <article className="metric-card"><div className="metric-top"><span className="metric-icon green">↗</span><span className="metric-caption">PUBLISHED</span></div><strong>{active}</strong><p>Active workflows</p><small>Published and enabled</small></article>
-          <article className="metric-card"><div className="metric-top"><span className="metric-icon amber">◷</span><span className="metric-caption">IN PROGRESS</span></div><strong>{drafts}</strong><p>Drafts & paused</p><small>Ready for your next step</small></article>
-          <article className="metric-card"><div className="metric-top"><span className="metric-icon blue">✓</span><span className="metric-caption">HEALTH</span></div><strong>{successRate === null ? '—' : successRate + '%'}</strong><p>Run success rate</p><small>{executions.length ? `Last ${executions.length} runs` : 'No runs yet'}</small></article>
+          <article className="metric-card"><div className="metric-top"><span className="metric-icon mint">⌘</span><span className="metric-caption">WORKSPACE</span></div><strong><CountUp value={workflows.length} /></strong><p>Total workflows</p><small>Across this workspace</small></article>
+          <article className="metric-card"><div className="metric-top"><span className="metric-icon green">↗</span><span className="metric-caption">PUBLISHED</span></div><strong><CountUp value={active} /></strong><p>Active workflows</p><small>Published and enabled</small></article>
+          <article className="metric-card"><div className="metric-top"><span className="metric-icon amber">◷</span><span className="metric-caption">IN PROGRESS</span></div><strong><CountUp value={drafts} /></strong><p>Drafts & paused</p><small>Ready for your next step</small></article>
+          <article className="metric-card metric-card-health"><div className="metric-top"><span className="metric-icon blue">✓</span><span className="metric-caption">HEALTH</span></div><div className="metric-health-row"><strong>{successRate === null ? '—' : successRate + '%'}</strong><SuccessGauge pct={successRate} size={54} /></div><p>Run success rate</p><small>{executions.length ? `Last ${executions.length} runs` : 'No runs yet'}</small></article>
+          <article className="metric-card metric-card-wide"><div className="metric-top"><span className="metric-icon mint">↗</span><span className="metric-caption">ACTIVITY · 14 DAYS</span><Sparkline points={execSpark} color="#18765e" /></div><strong><CountUp value={totalRuns14d} /></strong><p>Workflow runs</p><small>Daily execution volume</small></article>
         </div>
+
+        {/* Execution activity chart */}
+        <section className="dash-panel exec-activity-panel">
+          <div className="section-heading"><div><h2>Execution activity</h2><p>Runs per day over the last 14 days</p></div><a href="/executions">View all <span>→</span></a></div>
+          {executions.length === 0 ? (
+            <div className="panel-empty"><span className="empty-icon">↗</span><b>No executions yet</b><p>Run a workflow and your activity chart will come alive here.</p></div>
+          ) : (
+            <ExecutionActivityChart buckets={activityBuckets} />
+          )}
+        </section>
 
         {/* Execution health + recent executions */}
         <div className="dash-grid-2">
@@ -188,8 +228,22 @@ export default function HomePage() {
 
           <section className="dash-panel">
             <div className="section-heading"><div><h2>Recent executions</h2><p>Latest automation runs</p></div><a href="/executions">History <span>→</span></a></div>
+            {executions.length > 0 && (
+              <div className="exec-filter-chips" role="tablist" aria-label="Filter executions by status">
+                {(['ALL', ...EXEC_STATUSES] as const).map((s) => {
+                  const count = s === 'ALL' ? executions.length : execCounts[s] ?? 0;
+                  if (s !== 'ALL' && count === 0) return null;
+                  return (
+                    <button key={s} role="tab" aria-selected={execFilter === s} className={`exec-chip ${execFilter === s ? 'active' : ''} ${s === 'ALL' ? '' : execTone(s)}`}
+                      onClick={() => setExecFilter(s)}>
+                      {s === 'ALL' ? 'All' : s.toLowerCase()} <b>{count}</b>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {recentExecs.length === 0 ? (
-              <div className="panel-empty"><span className="empty-icon">↗</span><b>Nothing has run yet</b><p>Publish a workflow and trigger it to see live activity.</p></div>
+              <div className="panel-empty"><span className="empty-icon">↗</span><b>{execFilter === 'ALL' ? 'Nothing has run yet' : `No ${execFilter.toLowerCase()} runs`}</b><p>{execFilter === 'ALL' ? 'Publish a workflow and trigger it to see live activity.' : 'Try a different status filter.'}</p></div>
             ) : (
               <div className="exec-mini-list">
                 {recentExecs.map((e) => (

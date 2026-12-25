@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
@@ -77,6 +77,20 @@ class UpdateTicketDto {
 class TicketMessageDto {
   @IsString() @MinLength(1) @MaxLength(10_000) body!: string;
   @IsOptional() @IsBoolean() isInternal?: boolean;
+}
+
+class AnnouncementDto {
+  @IsString() @MinLength(3) @MaxLength(200) title!: string;
+  @IsString() @MinLength(1) @MaxLength(10_000) body!: string;
+  @IsOptional() @IsIn(['INFO', 'WARNING', 'CRITICAL']) severity?: string;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+class UpdateAnnouncementDto {
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(200) title?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(10_000) body?: string;
+  @IsOptional() @IsIn(['INFO', 'WARNING', 'CRITICAL']) severity?: string;
+  @IsOptional() @IsBoolean() active?: boolean;
 }
 
 class AuditQueryDto extends PageDto {}
@@ -215,6 +229,34 @@ export class PlatformAdminController {
   @PlatformRoles('SUPERADMIN', 'SUPPORT_AGENT')
   ticketMessage(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: TicketMessageDto) {
     return this.admin.addTicketMessage(actorOf(req), id, body);
+  }
+
+  // ---------------------------------------------------------- ANNOUNCEMENTS
+
+  @Get('announcements')
+  @PlatformPermissions('platform:overview')
+  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN')
+  announcements(@Query() q: PageDto) { return this.admin.listAnnouncements(q); }
+
+  @Post('announcements')
+  @PlatformPermissions('announcements:manage')
+  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN')
+  createAnnouncement(@Req() req: AuthenticatedRequest, @Body() body: AnnouncementDto) {
+    return this.admin.createAnnouncement(actorOf(req), body);
+  }
+
+  @Patch('announcements/:id')
+  @PlatformPermissions('announcements:manage')
+  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN')
+  updateAnnouncement(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: UpdateAnnouncementDto) {
+    return this.admin.updateAnnouncement(actorOf(req), id, body);
+  }
+
+  @Delete('announcements/:id')
+  @PlatformPermissions('announcements:manage')
+  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN')
+  deleteAnnouncement(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.admin.deleteAnnouncement(actorOf(req), id);
   }
 }
 

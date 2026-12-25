@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, qs, type Page } from '../../lib/api';
 import { Badge, Card, DataTable, EmptyState, ErrorState, fmtDate, Pager, Select, Skeleton, Stat, statusTone, Toolbar } from '../../components/ui';
 import { useResource } from '../../components/shell';
+import { RoleHero } from '../../components/hero';
 import { TicketDetailPanel, TicketTable, type Ticket } from '../../components/tickets';
 
 type Ops = {
@@ -43,11 +44,23 @@ export default function PlatformAdminDashboard() {
 }
 
 function OverviewTab() {
-  const { data, loading, error, reload } = useResource<Ops>('platform/admin/operations/overview');
+  const { data, loading, error, reload } = useResource<Ops>('platform/admin/operations/overview', 30000);
   if (loading) return <Skeleton rows={8} />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   return (
     <>
+      <RoleHero
+        tone="platform"
+        kicker="PLATFORM ADMIN · OPERATIONS"
+        title="Operations overview"
+        subtitle={`User, organization and queue health across the platform. Auto-refreshes every 30s.`}
+        stats={[
+          { label: 'Managed users', value: String(data.users.managed) },
+          { label: 'Executions (24h)', value: String(data.workflowActivity.executionsLast24h), tone: data.workflowActivity.executionsLast24h ? 'good' : undefined },
+          { label: 'Failed (24h)', value: String(data.workflowActivity.failedLast24h), tone: data.workflowActivity.failedLast24h ? 'bad' : 'good' },
+          { label: 'Queue backlog', value: String(data.operations.queuedBacklog), tone: data.operations.queuedBacklog > 25 ? 'bad' : undefined },
+        ]}
+      />
       {data.alerts.length > 0 && (
         <Card title="Operational alerts">
           {data.alerts.map((a, i) => <div className="ff-activity" key={i}><Badge tone={a.severity === 'critical' ? 'red' : 'amber'}>{a.severity.toUpperCase()}</Badge><span>{a.message}</span></div>)}

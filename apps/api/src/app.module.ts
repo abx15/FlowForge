@@ -15,6 +15,8 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { CredentialsModule } from './modules/credentials/credentials.module';
 import { TemplatesModule } from './modules/templates/templates.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
 
 @Module({
   imports: [
@@ -33,6 +35,7 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule, AuthModule, WorkspacesModule, WorkflowsModule, ExecutionsModule,
     SchedulesModule, WebhooksModule, CredentialsModule, TemplatesModule, PlatformAdminModule,
+    TicketsModule, AnnouncementsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: AuthAwareThrottlerGuard }],
 })

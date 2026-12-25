@@ -24,6 +24,9 @@ class UpdateMemberRoleDto {
 class UpdateAiTokenLimitDto {
   @IsInt() @Min(0) @Max(10000000) monthlyTokenLimit!: number;
 }
+class TransferOwnershipDto {
+  @IsString() @MinLength(1) @MaxLength(64) membershipId!: string;
+}
 
 @Controller('workspaces')
 @UseGuards(AccessTokenGuard)
@@ -82,6 +85,12 @@ export class WorkspacesController {
     @Param('invitationId') invitationId: string,
   ) {
     return this.workspaces.revokeInvitation(req.user.sub, workspaceId, invitationId);
+  }
+
+  @Post(':workspaceId/transfer')
+  @HttpCode(200)
+  transferOwnership(@Req() req: AuthenticatedRequest, @Param('workspaceId') workspaceId: string, @Body() body: TransferOwnershipDto) {
+    return this.workspaces.transferOwnership(req.user.sub, workspaceId, body.membershipId);
   }
 
   @Post(':workspaceId/leave')
