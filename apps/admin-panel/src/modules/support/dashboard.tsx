@@ -6,6 +6,7 @@ import { api, qs, type Page } from '../../lib/api';
 import { Badge, Card, DataTable, EmptyState, ErrorState, fmtDate, fmtNum, Pager, Select, Skeleton, Stat, statusTone, Toolbar } from '../../components/ui';
 import { NewTicketForm, TicketDetailPanel, TicketFilters, TicketTable, type Ticket } from '../../components/tickets';
 import { useResource } from '../../components/shell';
+import { RoleHero } from '../../components/hero';
 
 type Stats = {
   total: number; open: number; pending: number; inProgress: number; resolved: number;
@@ -45,8 +46,8 @@ export default function SupportDashboard() {
 }
 
 function OverviewTab() {
-  const stats = useResource<Stats>('platform/admin/tickets/stats');
-  const recent = useResource<Page<Ticket>>('platform/admin/tickets?pageSize=8');
+  const stats = useResource<Stats>('platform/admin/tickets/stats', 30000);
+  const recent = useResource<Page<Ticket>>('platform/admin/tickets?pageSize=8', 30000);
   const [openTicket, setOpenTicket] = useState<Ticket | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [tick, setTick] = useState(0);
@@ -57,6 +58,19 @@ function OverviewTab() {
     <>
       <NewTicketForm onCreated={() => { recent.reload(); stats.reload(); }} />
       {stats.loading ? <Skeleton rows={4} /> : stats.error ? <ErrorState message={stats.error} onRetry={stats.reload} /> : s && (
+        <>
+        <RoleHero
+          tone="support"
+          kicker="SUPPORT · HELP DESK"
+          title="Ticket command center"
+          subtitle={`Your queue, team workload and SLA pulse. Auto-refreshes every 30s.`}
+          stats={[
+            { label: 'My open tickets', value: fmtNum(s.myOpenTickets), tone: s.myOpenTickets ? 'warn' : 'good' },
+            { label: 'Escalated', value: fmtNum(s.escalated), tone: s.escalated ? 'bad' : 'good' },
+            { label: 'Overdue', value: fmtNum(s.overdue), tone: s.overdue ? 'bad' : 'good' },
+            { label: 'Avg first response', value: s.avgFirstResponseMinutes != null ? `${s.avgFirstResponseMinutes}m` : '—' },
+          ]}
+        />
         <div className="ff-stats">
           <Stat label="My open tickets" value={fmtNum(s.myOpenTickets)} tone={s.myOpenTickets ? 'amber' : 'green'} />
           <Stat label="Open" value={s.open} />
@@ -67,6 +81,7 @@ function OverviewTab() {
           <Stat label="Avg first response" value={s.avgFirstResponseMinutes != null ? `${s.avgFirstResponseMinutes}m` : '—'} />
           <Stat label="Avg resolution" value={s.avgResolutionHours != null ? `${s.avgResolutionHours}h` : '—'} />
         </div>
+        </>
       )}
       <Card title="Recent tickets" action={<a className="ff-link" href="/dashboard/support?tab=all">View all →</a>}>
         {recent.loading ? <Skeleton rows={5} /> : recent.error ? <ErrorState message={recent.error} onRetry={recent.reload} /> : (

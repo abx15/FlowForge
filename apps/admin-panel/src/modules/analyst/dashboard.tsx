@@ -6,6 +6,7 @@ import { api, qs } from '../../lib/api';
 import { Badge, Card, DataTable, EmptyState, ErrorState, fmtMs, fmtNum, Select, Skeleton, Stat, Toolbar } from '../../components/ui';
 import { AreaChart, BarChart, DonutChart, Gauge, LineChart } from '../../components/charts';
 import { useResource } from '../../components/shell';
+import { RoleHero } from '../../components/hero';
 
 type Kpis = {
   workflowsAnalyzed: number;
@@ -95,7 +96,7 @@ function OverviewTab() {
   const f = useFilters();
   const workspaces = useWorkspaces();
   const params = qs({ ...f.range, workspaceId: f.workspaceId });
-  const overview = useResource<Overview>(`platform/admin/analytics/overview${params}`);
+  const overview = useResource<Overview>(`platform/admin/analytics/overview${params}`, 60000);
   const execSeries = useResource<Series>(`platform/admin/analytics/timeseries${qs({ metric: 'executions', groupBy: f.groupBy, ...f.range, workspaceId: f.workspaceId })}`);
   const tokenSeries = useResource<Series>(`platform/admin/analytics/timeseries${qs({ metric: 'tokens', groupBy: f.groupBy, ...f.range, workspaceId: f.workspaceId })}`);
   const userSeries = useResource<Series>(`platform/admin/analytics/timeseries${qs({ metric: 'users', groupBy: f.groupBy, ...f.range })}`);
@@ -113,6 +114,18 @@ function OverviewTab() {
       <FilterBar f={f} workspaces={workspaces} />
       {overview.loading ? <Skeleton rows={8} /> : overview.error ? <ErrorState message={overview.error} onRetry={overview.reload} /> : k && (
         <>
+          <RoleHero
+            tone="analyst"
+            kicker="ANALYST · BUSINESS INTELLIGENCE"
+            title="Analytics command deck"
+            subtitle={`Performance, growth and reliability signals for the selected range. Live data refreshes every 60s.`}
+            stats={[
+              { label: 'Success rate', value: `${k.successRate}%`, tone: k.successRate >= 90 ? 'good' : k.successRate >= 70 ? 'warn' : 'bad' },
+              { label: 'Failure rate', value: `${k.failureRate}%`, tone: k.failureRate > 10 ? 'bad' : 'good' },
+              { label: 'API tokens', value: fmtNum(k.apiTokens) },
+              { label: 'New users', value: fmtNum(k.newUsersInRange) },
+            ]}
+          />
           <div className="ff-stats">
             <Stat label="Workflows analyzed" value={fmtNum(k.workflowsAnalyzed)} hint="Executions in range" />
             <Stat label="Success rate" value={`${k.successRate}%`} tone="green" />

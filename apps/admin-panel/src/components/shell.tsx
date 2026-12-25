@@ -50,7 +50,7 @@ export function Shell({ role, children }: { role: RoleSlug; children: ReactNode 
   };
 
   return (
-    <div className="ff-shell">
+    <div className={`ff-shell role-${role}`} data-role={role}>
       <aside className={`ff-sidebar ${mobileNav ? 'open' : ''}`}>
         <Link href={`/dashboard/${role}`} className="ff-brand" onClick={() => setMobileNav(false)}>
           <img src="/icon.png" alt="" />
@@ -84,7 +84,7 @@ export function Shell({ role, children }: { role: RoleSlug; children: ReactNode 
   );
 }
 
-export function useResource<T>(path: string | null) {
+export function useResource<T>(path: string | null, pollMs?: number) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(Boolean(path));
   const [error, setError] = useState('');
@@ -92,19 +92,25 @@ export function useResource<T>(path: string | null) {
   useEffect(() => {
     if (!path) return;
     let alive = true;
-    setLoading(true);
-    setError('');
-    fetch(`/api/proxy/${path}`, { cache: 'no-store' })
-      .then(async (r) => {
-        const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message ?? `Request failed (${r.status})`);
-        return body as T;
-      })
-      .then((d) => { if (alive) setData(d); })
-      .catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Failed to load.'); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, [path, tick]);
+    let first = true;
+    const load = () => {
+      if (first) setLoading(true);
+      first = false;
+      setError('');
+      fetch(`/api/proxy/${path}`, { cache: 'no-store' })
+        .then(async (r) => {
+          const body = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message ?? `Request failed (${r.status})`);
+          return body as T;
+        })
+        .then((d) => { if (alive) setData(d); })
+        .catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Failed to load.'); })
+        .finally(() => { if (alive) setLoading(false); });
+    };
+    load();
+    const id = pollMs ? window.setInterval(load, pollMs) : undefined;
+    return () => { alive = false; if (id) window.clearInterval(id); };
+  }, [path, tick, pollMs]);
   return { data, loading, error, reload: () => setTick((t) => t + 1) };
 }
 

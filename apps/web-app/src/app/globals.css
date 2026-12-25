@@ -2202,3 +2202,72 @@ code, pre, .mono-badge, .sim-code-panel code, .recipe-node-wrap code {
   .quick-card { padding: 10px 11px; }
   .quick-copy small { display: none; }
 }
+
+/* ---------- Dashboard v2: widgets, charts, role accents ---------- */
+.sparkline { display: block; }
+.metric-card-wide { grid-column: span 2; }
+.metric-health-row { display: flex; align-items: center; gap: 12px; }
+.metric-health-row strong { margin: 13px 0 2px; }
+.success-gauge svg { display: block; }
+.gauge-arc { transition: stroke-dasharray .8s ease; }
+
+.exec-activity-panel { margin-bottom: 20px; }
+.exec-chart-svg { width: 100%; height: auto; display: block; }
+.exec-chart-bar rect { transition: opacity .15s; }
+.exec-chart-bar:hover rect { opacity: .78; }
+.exec-chart-legend { display: flex; gap: 16px; margin-top: 10px; font-size: 9.5px; color: #84938a; }
+.exec-chart-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+.exec-chart-legend .lg-green { background: #2e9e6b; }
+.exec-chart-legend .lg-amber { background: #e0a23c; }
+.exec-chart-legend .lg-mint { background: #7fb8a4; }
+
+.exec-filter-chips { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 10px; }
+.exec-chip {
+  border: 1px solid var(--ff-line); background: #fff; color: #718079;
+  border-radius: 20px; padding: 5px 11px; font-size: 9.5px; font-weight: 700;
+  cursor: pointer; transition: all .15s; text-transform: capitalize;
+}
+.exec-chip b { font-weight: 800; opacity: .75; margin-left: 3px; }
+.exec-chip:hover { border-color: #cfe4d8; transform: translateY(-1px); }
+.exec-chip.active { background: #22342c; border-color: #22342c; color: #fff; }
+.exec-chip.active.green { background: #2e9e6b; border-color: #2e9e6b; }
+.exec-chip.active.red { background: #d9534f; border-color: #d9534f; }
+.exec-chip.active.blue { background: #3b82c4; border-color: #3b82c4; }
+.exec-chip.active.amber { background: #e0a23c; border-color: #e0a23c; }
+.exec-chip.active.gray { background: #9aa7a0; border-color: #9aa7a0; }
+
+/* Role-based accent themes */
+.dash-role-owner { --role-accent: #7c3aed; --role-accent-soft: #f1eafe; }
+.dash-role-admin { --role-accent: #2563eb; --role-accent-soft: #e8f0fe; }
+.dash-role-member { --role-accent: #18765e; --role-accent-soft: #e8f5ee; }
+.dash-role-viewer { --role-accent: #64748b; --role-accent-soft: #eef1f4; }
+.dash-role-owner .dashboard-eyebrow, .dash-role-admin .dashboard-eyebrow,
+.dash-role-member .dashboard-eyebrow, .dash-role-viewer .dashboard-eyebrow { color: var(--role-accent); }
+.dash-role-owner .dashboard-primary:not(.dashboard-primary-ghost), .dash-role-admin .dashboard-primary:not(.dashboard-primary-ghost),
+.dash-role-member .dashboard-primary:not(.dashboard-primary-ghost), .dash-role-viewer .dashboard-primary:not(.dashboard-primary-ghost) { background: var(--role-accent); box-shadow: 0 7px 17px color-mix(in srgb, var(--role-accent) 22%, transparent); }
+.dash-role-owner .dashboard-primary:not(.dashboard-primary-ghost):hover, .dash-role-admin .dashboard-primary:not(.dashboard-primary-ghost):hover,
+.dash-role-member .dashboard-primary:not(.dashboard-primary-ghost):hover, .dash-role-viewer .dashboard-primary:not(.dashboard-primary-ghost):hover { background: var(--role-accent); filter: brightness(.92); }
+
+/* Entrance animations */
+@keyframes dash-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.metric-card, .quick-card, .dash-panel, .admin-strip, .dashboard-feature, .recent-section {
+  animation: dash-rise .45s ease both;
+}
+.metric-card:nth-child(2), .quick-card:nth-child(2) { animation-delay: .05s; }
+.metric-card:nth-child(3), .quick-card:nth-child(3) { animation-delay: .1s; }
+.metric-card:nth-child(4), .quick-card:nth-child(4) { animation-delay: .15s; }
+.metric-card:nth-child(5) { animation-delay: .2s; }
+
+@media (max-width: 900px) {
+  .metric-card-wide { grid-column: span 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .metric-card, .quick-card, .dash-panel, .admin-strip, .dashboard-feature, .recent-section { animation: none; }
+}
+
+/* Announcements */
+.announcement-stack{display:grid;gap:8px;padding:0 0 8px}
+.announcement-banner{display:flex;gap:10px;align-items:baseline;background:#fff;border:1px solid var(--line);border-left:3px solid var(--green);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink)}
+.announcement-banner span{color:var(--muted)}
+.announcement-banner.warn{border-left-color:#d97706}
+.announcement-banner.critical{border-left-color:#dc2626;background:#fef2f2}
