@@ -41,7 +41,7 @@ services:
       - key: EMAIL_FROM
         sync: false
       - key: REQUIRE_EMAIL_VERIFICATION
-        value: false
+        value: true
       - key: SCHEDULER_INTERVAL_MS
         value: 60000
 
