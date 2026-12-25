@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateCondition, isConditionEdgeEnabled, orderGraph } from './graph';
+import { evaluateCondition, isConditionEdgeEnabled, orderGraph } from './index';
 
 test('orders a valid workflow DAG', () => {
   const ordered = orderGraph(
@@ -31,4 +31,11 @@ test('routes only the selected condition branch', () => {
   assert.equal(isConditionEdgeEnabled(no, false), true);
   assert.equal(isConditionEdgeEnabled(no, true), false);
   assert.throws(() => isConditionEdgeEnabled({ ...yes, sourceHandle: 'maybe' }, true), /unsupported condition branch/i);
+});
+
+test('compares editor strings with runtime numbers', () => {
+  assert.equal(evaluateCondition(10, 'greater_than', '4'), true);
+  assert.equal(evaluateCondition('3', 'less_than', 4), true);
+  assert.equal(evaluateCondition(5, 'equals', '5'), true);
+  assert.equal(evaluateCondition('abc', 'greater_than', '1'), false);
 });

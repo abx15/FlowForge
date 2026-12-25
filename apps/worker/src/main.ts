@@ -3,7 +3,9 @@ import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
 import { executeSandboxedCode } from '@flowforge/sandbox';
-import { orderGraph, evaluateCondition, isConditionEdgeEnabled, type WorkflowGraph, type GraphEdge } from './graph';
+import { orderGraph, evaluateCondition, isConditionEdgeEnabled, interpolateTemplate, type WorkflowGraph, type GraphEdge } from '@flowforge/workflow-engine';
+import { performHttpRequest } from './http';
+import { replayStep } from './replay';
 type ExecutionJob = { executionId: string };
 
 function loadLocalEnv(): void {
@@ -76,6 +78,13 @@ async function execute(job: Job<ExecutionJob>) {
       incomingByTarget.set(edge.target, list);
     });
 
+    // Steps that already succeeded are replayed, so a retry does not repeat their side effects.
+    const succeeded = await prisma.executionStep.findMany({
+      where: { executionId: execution.id, status: 'SUCCEEDED' },
+      orderBy: { attempt: 'asc' },
+    });
+    const completed = new Map(succeeded.map((step) => [step.nodeId, step]));
+
     for (const [index, node] of ordered.entries()) {
       if (Date.now() - attemptStartedAt > timeoutMs) {
         const timeoutError = new Error(`EXECUTION_TIMEOUT: Workflow exceeded ${timeoutMs}ms.`);
@@ -110,6 +119,23 @@ async function execute(job: Job<ExecutionJob>) {
             output: asJson({ reason: 'No active incoming branch.' }), error: Prisma.DbNull,
             startedAt: null, finishedAt: new Date(),
           },
+        });
+        continue;
+      }
+      const previous = completed.get(node.id);
+      if (previous) {
+        const replayed = replayStep(node.id, nodeType, data, previous.output, state);
+        logs.push(...replayed.logs);
+        const copy = { nodeType, stepOrder: index, status: 'SUCCEEDED' as const, input: asJson(stepInput), output: asJson(previous.output), finishedAt: new Date() };
+        await prisma.executionStep.upsert({
+          where: { executionId_nodeId_attempt: { executionId: execution.id, nodeId: node.id, attempt } },
+          create: { executionId: execution.id, nodeId: node.id, attempt, ...copy },
+          update: copy,
+        });
+        edges.forEach((edge, edgeIndex) => {
+          if (edge.source !== node.id) return;
+          if (replayed.branch !== undefined && !isConditionEdgeEnabled(edge, replayed.branch)) return;
+          activeEdges.add(edgeIndex);
         });
         continue;
       }
@@ -174,10 +200,7 @@ async function execute(job: Job<ExecutionJob>) {
         });
         if (!credential) throw new Error(`AI credential ${credentialId} was not found for this workspace or is not an OpenAI credential.`);
         const apiKey = decryptSecret(credential.secretCiphertext);
-        const prompt = promptTemplate.replace(/\\{\\{\\s*([a-zA-Z0-9_.-]+)\\s*\\}\\}/g, (_match, key: string) => {
-          const value = state[key];
-          return value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
-        });
+        const prompt = interpolateTemplate(promptTemplate, state);
         const monthStart = new Date();
         monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
         const usageKey = { executionId_nodeId: { executionId: execution.id, nodeId: node.id } };
@@ -234,7 +257,7 @@ async function execute(job: Job<ExecutionJob>) {
         if (typeof code !== 'string' || !code.trim()) throw new Error(`Code node ${node.id} requires non-empty code.`);
         const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'codeResult';
         const timeoutMsNode = typeof data.timeoutMs === 'number' ? Math.min(Math.max(Math.trunc(data.timeoutMs), 50), 5000) : 1500;
-        const sandboxResult = executeSandboxedCode({ code, input: state, timeoutMs: timeoutMsNode });
+        const sandboxResult = await executeSandboxedCode({ code, input: state, timeoutMs: timeoutMsNode });
         if (!sandboxResult.ok) {
           throw new Error(sandboxResult.error ?? 'Sandbox execution failed.');
         }
@@ -243,6 +266,16 @@ async function execute(job: Job<ExecutionJob>) {
         }
         state[outputKey] = sandboxResult.result ?? null;
         stepOutput = { outputKey, result: sandboxResult.result ?? null, logs: sandboxResult.logs, durationMs: sandboxResult.durationMs };
+      } else if (nodeType === 'http.request') {
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'httpResult';
+        const response = await performHttpRequest({
+          url: interpolateTemplate(String(data.url ?? ''), state),
+          method: String(data.method ?? 'GET'),
+          body: typeof data.body === 'string' ? interpolateTemplate(data.body, state) : undefined,
+          idempotencyKey: `flowforge-${execution.id}-${node.id}`,
+        });
+        state[outputKey] = response.body;
+        stepOutput = { outputKey, status: response.status, body: response.body };
       } else {
         throw new Error(`Unsupported node type: ${nodeType}`);
       }
@@ -303,7 +336,7 @@ async function execute(job: Job<ExecutionJob>) {
   }
 }
 
-const worker = new Worker('workflow-executions', execute, { connection, concurrency: Number(process.env.WORKER_CONCURRENCY ?? 5) });
+const worker = new Worker('workflow-executions', execute, { connection, concurrency });
 
 // Render free web services must expose an HTTP port. This endpoint also gives
 // external monitors a lightweight way to keep the worker process warm.

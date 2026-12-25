@@ -1,18 +1,7 @@
-import vm from 'node:vm';
+import { getQuickJS, shouldInterruptAfterDeadline } from 'quickjs-emscripten';
 
-export type SandboxRequest = {
-  code: string;
-  input?: Record<string, unknown>;
-  timeoutMs?: number;
-};
-
-export type SandboxResponse = {
-  ok: boolean;
-  result?: unknown;
-  error?: string;
-  logs: string[];
-  durationMs: number;
-};
+export type SandboxRequest = { code: string; input?: Record<string, unknown>; timeoutMs?: number };
+export type SandboxResponse = { ok: boolean; result?: unknown; error?: string; logs: string[]; durationMs: number };
 
 export const SANDBOX_LIMITS = {
   maxCodeLength: 16_384,
@@ -20,97 +9,65 @@ export const SANDBOX_LIMITS = {
   maxTimeoutMs: 5_000,
   defaultTimeoutMs: 1_500,
   maxInputBytes: 65_536,
+  maxOutputBytes: 65_536,
+  maxMemoryBytes: 32 * 1024 * 1024,
   maxLogs: 50,
   maxLogChars: 512,
 } as const;
 
-const MAX_LOGS = SANDBOX_LIMITS.maxLogs;
-const MAX_LOG_CHARS = SANDBOX_LIMITS.maxLogChars;
-
-function formatLogArg(value: unknown): string {
-  if (typeof value === 'string') return value;
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return '[Unserializable]';
-  }
-}
-
-function sanitizeJson(value: unknown): unknown {
-  if (value === undefined) return null;
-  try {
-    return JSON.parse(JSON.stringify(value));
-  } catch {
-    return String(value);
-  }
-}
-
 /**
- * Executes user-supplied transform code inside an isolated V8 VM context
- * with bounded execution time, no Node globals, and captured logs.
- *
- * NOTE: node:vm is a damage-limitation boundary, not a hard security
- * boundary. Callers must still enforce authentication, authorization,
- * payload caps, and timeouts — and should treat the host process as
- * trusted-but-potentially-exposed to determined escape attempts.
+ * Runs user code in QuickJS compiled to WebAssembly. The guest has its own heap and
+ * globals and receives no host objects: data crosses the boundary only as strings.
  */
-export function executeSandboxedCode(request: SandboxRequest): SandboxResponse {
+export async function executeSandboxedCode(request: SandboxRequest): Promise<SandboxResponse> {
   const startedAt = Date.now();
+  const logs: string[] = [];
+  const fail = (error: string): SandboxResponse => ({ ok: false, error, logs, durationMs: Date.now() - startedAt });
+
+  if (request.code.length > SANDBOX_LIMITS.maxCodeLength) return fail('Code is too long.');
+  const input = JSON.stringify(request.input ?? {});
+  if (Buffer.byteLength(input) > SANDBOX_LIMITS.maxInputBytes) return fail('Input is too large for the sandbox.');
   const timeoutMs = Math.min(
     Math.max(Math.trunc(request.timeoutMs ?? SANDBOX_LIMITS.defaultTimeoutMs), SANDBOX_LIMITS.minTimeoutMs),
     SANDBOX_LIMITS.maxTimeoutMs,
   );
-  const logs: string[] = [];
 
-  const pushLog = (level: string, args: unknown[]) => {
-    if (logs.length >= MAX_LOGS) return;
-    const line = `[${level}] ${args.map(formatLogArg).join(' ')}`.slice(0, MAX_LOG_CHARS);
-    logs.push(line);
-  };
-
-  const safeInput = sanitizeJson(request.input ?? {});
-
-  const sandboxGlobals = Object.create(null) as Record<string, unknown>;
-  sandboxGlobals.input = safeInput;
-  sandboxGlobals.console = Object.freeze({
-    log: (...args: unknown[]) => pushLog('log', args),
-    info: (...args: unknown[]) => pushLog('info', args),
-    warn: (...args: unknown[]) => pushLog('warn', args),
-    error: (...args: unknown[]) => pushLog('error', args),
-  });
-  sandboxGlobals.JSON = JSON;
-  sandboxGlobals.Math = Math;
-  sandboxGlobals.Date = Date;
-  sandboxGlobals.Array = Array;
-  sandboxGlobals.Object = Object;
-  sandboxGlobals.String = String;
-  sandboxGlobals.Number = Number;
-  sandboxGlobals.Boolean = Boolean;
-
-  const context = vm.createContext(sandboxGlobals, {
-    codeGeneration: { strings: false, wasm: false },
-  });
-
+  const QuickJS = await getQuickJS();
+  const runtime = QuickJS.newRuntime();
+  runtime.setMemoryLimit(SANDBOX_LIMITS.maxMemoryBytes);
+  runtime.setMaxStackSize(512 * 1024);
+  const vm = runtime.newContext();
   try {
-    const wrapped = `"use strict"; (function(input, console) {\n${request.code}\n})(input, console);`;
-    const script = new vm.Script(wrapped, { filename: 'workflow-sandbox.js' });
-    const rawResult = script.runInContext(context, { timeout: timeoutMs });
-    return {
-      ok: true,
-      result: sanitizeJson(rawResult),
-      logs,
-      durationMs: Date.now() - startedAt,
-    };
+    const log = vm.newFunction('__log', (line) => {
+      if (logs.length < SANDBOX_LIMITS.maxLogs) logs.push(vm.getString(line).slice(0, SANDBOX_LIMITS.maxLogChars));
+    });
+    vm.setProp(vm.global, '__log', log);
+    log.dispose();
+    runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + timeoutMs));
+
+    const source = `"use strict";
+      const console = (() => {
+        const send = __log;
+        const show = (v) => { if (typeof v === 'string') return v; try { return String(JSON.stringify(v)); } catch { return '[Unserializable]'; } };
+        const at = (level) => (...args) => send('[' + level + '] ' + args.map(show).join(' '));
+        return Object.freeze({ log: at('log'), info: at('info'), warn: at('warn'), error: at('error') });
+      })();
+      JSON.stringify((function (input) {\n${request.code}\n})(JSON.parse(${JSON.stringify(input)}))) ?? 'null';`;
+
+    const evaluated = vm.evalCode(source);
+    if (evaluated.error) {
+      const dumped = vm.dump(evaluated.error);
+      evaluated.error.dispose();
+      const message = String(dumped?.message ?? dumped ?? 'Sandbox execution failed.');
+      return fail(message === 'interrupted' ? 'Script execution timed out.' : message);
+    }
+    const text = vm.getString(evaluated.value);
+    evaluated.value.dispose();
+    if (Buffer.byteLength(text) > SANDBOX_LIMITS.maxOutputBytes) return fail('Output is too large.');
+    return { ok: true, result: JSON.parse(text), logs, durationMs: Date.now() - startedAt };
   } catch (error) {
-    const message =
-      error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string'
-        ? (error as { message: string }).message
-        : 'Sandbox execution failed.';
-    return {
-      ok: false,
-      error: message,
-      logs,
-      durationMs: Date.now() - startedAt,
-    };
+    return fail(error instanceof Error ? error.message : 'Sandbox execution failed.');
+  } finally {
+    try { vm.dispose(); runtime.dispose(); } catch { /* guest ran out of memory; the runtime is discarded */ }
   }
 }

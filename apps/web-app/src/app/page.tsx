@@ -87,7 +87,7 @@ const faqs = [
   { q: 'What is FlowForge?', a: 'FlowForge is a visual workflow automation platform for designing DAG workflows, publishing immutable versions, running queue-backed executions, and inspecting step-level history.' },
   { q: 'How do workflows start?', a: 'Workflows can start manually, on timezone-aware cron schedules, or from HMAC-SHA256 signed inbound webhooks with idempotency keys.' },
   { q: 'Can I use AI inside a workflow?', a: 'Yes. The ai.generate node calls OpenAI using your encrypted workspace credential, supports {{key}} prompt interpolation, and tracks monthly token budgets.' },
-  { q: 'How is custom code isolated?', a: 'User transform code runs inside an isolated V8 sandbox (@flowforge/sandbox) in the worker process — no Node globals, with payload caps and strict timeouts.' },
+  { q: 'How is custom code isolated?', a: 'User transform code runs inside an isolated QuickJS (WebAssembly) sandbox (@flowforge/sandbox) in the worker process — no Node globals, with payload caps and strict timeouts.' },
 ];
 
 export default function LandingPage() {
