@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { MarketingMotion } from './MarketingMotion';
 
 const navLinks = [
   { href: '/platform', label: 'Platform' },
@@ -34,6 +35,8 @@ export function MarketingNavbar() {
   }, [menuOpen]);
 
   return (
+    <>
+    <MarketingMotion />
     <header className={`marketing-nav${scrolled ? ' is-scrolled' : ''}`}>
       <div className="marketing-nav-inner">
         <Link className="marketing-brand" href="/" aria-label="FlowForge home" onClick={() => setMenuOpen(false)}>
@@ -108,5 +111,6 @@ export function MarketingNavbar() {
         </>
       )}
     </header>
+    </>
   );
 }

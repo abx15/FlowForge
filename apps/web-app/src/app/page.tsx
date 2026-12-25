@@ -123,6 +123,31 @@ export default function LandingPage() {
         <WorkflowScene3D />
       </section>
 
+      <div className="ff-marquee" aria-hidden="true">
+        <div className="ff-marquee-track">
+          {[0, 1].map((copy) => (
+            <div className="ff-marquee-group" key={copy}>
+              {[
+                ['trigger.webhook', 'INBOUND'],
+                ['logic.condition', 'ROUTER'],
+                ['ai.generate', 'OPENAI'],
+                ['code.transform', 'SANDBOX'],
+                ['data.set', 'STATE'],
+                ['schedule.cron', 'IANA TZ'],
+                ['version.pin', 'IMMUTABLE'],
+                ['output.persist', 'OBSERVABILITY'],
+              ].map(([name, tag]) => (
+                <span className="ff-marquee-item" key={name}>
+                  <b>{name}</b>
+                  <i>◆</i>
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
       <section className="stats-band" aria-label="Platform specifications">
         {stats.map((s) => (
           <article key={s.label} className="stats-band-card">
