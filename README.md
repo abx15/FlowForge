@@ -47,7 +47,7 @@ flowchart LR
 - **Schedules & Signed Webhooks** — Cron schedules with IANA timezones, transactional claiming, HMAC-SHA256 webhook verification over raw bodies, timestamp freshness checks, and `Idempotency-Key` deduplication.
 - **Encrypted Credential Vault** — Workspace-scoped secrets encrypted at rest with AES-256-GCM, masked list responses, and rotation without read-back endpoints.
 - **AI Nodes & Usage Metering** — `ai.generate` with `{{key}}` template interpolation, server-side key decryption, 30s timeout, monthly token budgets, and usage tracking.
-- **Sandboxed Code Execution** — User code runs inside an isolated V8 VM context via `@flowforge/sandbox` in the worker process — no Node globals, payload caps, and strict timeouts.
+- **Sandboxed Code Execution** — User code runs in QuickJS (WebAssembly) via `@flowforge/sandbox` — no host objects, with memory, payload and time limits.
 
 ### For Platform Staff (admin-panel)
 
@@ -126,7 +126,7 @@ flowchart LR
 | `apps/api` | `@flowforge/api` | NestJS 12 REST API: auth, RBAC, workflows, schedules, webhooks, credentials, platform admin (`:4000`) |
 | `apps/worker` | `@flowforge/worker` | BullMQ job consumer executing immutable workflow versions |
 | `apps/api` (scheduler) | `SchedulerRunnerService` — in-process cron: due schedule dispatch + maintenance every `SCHEDULER_INTERVAL_MS` |
-| `packages/sandbox` | `@flowforge/sandbox` | Isolated V8 VM sandbox for `code.run` nodes, executed in-process by the worker |
+| `packages/sandbox` | `@flowforge/sandbox` | QuickJS (WebAssembly) sandbox for `code.run` nodes, executed in-process by the worker |
 | `packages/database` | `@flowforge/database` | Prisma schema (`6.19.3`), migrations, generated client |
 | `packages/workflow-engine` | `@flowforge/workflow-engine` | DAG sorting, condition evaluation, template interpolation |
 | `infrastructure/render/render.yaml` | — | Render Blueprint (free-tier Web Service + Key Value) |
@@ -143,6 +143,7 @@ flowchart LR
 | `output.log` | Structured log entry in execution output |
 | `ai.generate` | OpenAI chat completions via workspace credential + token metering |
 | `code.run` | Constrained transforms inside the isolated sandbox |
+| `http.request` | Calls a public HTTP API (private addresses blocked, 10s timeout, 256 KB response cap) |
 
 ---
 

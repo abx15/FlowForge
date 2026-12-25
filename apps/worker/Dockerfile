@@ -23,6 +23,7 @@ COPY . .
 RUN pnpm --filter @flowforge/database generate \
  && pnpm --filter @flowforge/database build \
  && pnpm --filter @flowforge/sandbox build \
+ && pnpm --filter @flowforge/workflow-engine build \
  && pnpm --filter @flowforge/worker build
 
 FROM node:22-slim AS runner

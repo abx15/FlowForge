@@ -25,7 +25,7 @@ const graphSchema = z.object({
 const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
   typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
 
-const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run']);
+const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run', 'http.request']);
 const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
 export function validateWorkflowGraph(value: unknown) {
@@ -52,6 +52,11 @@ export function validateWorkflowGraph(value: unknown) {
     if (nodeType === 'logic.condition' &&
         (typeof data.operator !== 'string' || !conditionOperators.has(data.operator))) {
       throw new BadRequestException(`Condition node ${node.id} has an unsupported operator.`);
+    }
+    if (nodeType === 'http.request') {
+      if (typeof data.url !== 'string' || !/^https?:\/\//i.test(data.url) || data.url.length > 2048) throw new BadRequestException(`HTTP node ${node.id} requires an http(s) URL.`);
+      if (data.method !== undefined && !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(String(data.method))) throw new BadRequestException(`HTTP node ${node.id} has an unsupported method.`);
+      if (data.body !== undefined && (typeof data.body !== 'string' || data.body.length > 20000)) throw new BadRequestException(`HTTP node ${node.id} body must be text under 20,000 characters.`);
     }
     if (nodeType === 'ai.generate') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`AI node ${node.id} requires a credential.`);

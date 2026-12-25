@@ -45,10 +45,12 @@ services:
       - key: SCHEDULER_INTERVAL_MS
         value: 60000
 
-  - type: worker
+  # Render has no free background workers; the worker serves /health, so it runs as a web service.
+  - type: web
     name: flowforge-worker
     env: docker
     dockerfilePath: ./apps/worker/Dockerfile
+    healthCheckPath: /health
     dockerContext: .
     plan: free
     envVars:

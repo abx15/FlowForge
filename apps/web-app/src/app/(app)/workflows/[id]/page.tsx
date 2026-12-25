@@ -20,6 +20,10 @@ type FlowNodeData = {
   credentialId?: string;
   model?: string;
   prompt?: string;
+  code?: string;
+  url?: string;
+  method?: string;
+  body?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
@@ -159,6 +163,16 @@ export default function WorkflowEditorPage() {
       data.prompt = newPrompt;
       data.outputKey = newOutputKey.trim();
     }
+    if (newNodeType === 'code.run') {
+      data.code = 'return { ok: true };';
+      data.outputKey = 'codeResult';
+    }
+    if (newNodeType === 'http.request') {
+      data.url = 'https://api.github.com/zen';
+      data.method = 'GET';
+      data.outputKey = 'httpResult';
+    }
+    setSelectedNodeId(id);
     setNodes((current) => [...current, {
       id,
       position: { x: 320 + (current.length % 3) * 80, y: 170 + current.length * 35 },
@@ -457,6 +471,8 @@ export default function WorkflowEditorPage() {
               <option value="data.get">Get value</option>
               <option value="logic.condition">Condition</option>
               <option value="ai.generate">AI generation</option>
+              <option value="http.request">HTTP request</option>
+              <option value="code.run">Run code</option>
             </select>
           </label>
           <label>Node label
@@ -501,6 +517,16 @@ export default function WorkflowEditorPage() {
             {['data.set', 'logic.condition'].includes(String(selectedNode.data.nodeType)) && <label>Value<input value={String(selectedNode.data.value ?? '')} onChange={(e) => updateSelectedNode({ value: e.target.value })} maxLength={500} /></label>}
             {selectedNode.data.nodeType === 'logic.condition' && <label>Operator<select value={String(selectedNode.data.operator ?? 'equals')} onChange={(e) => updateSelectedNode({ operator: e.target.value })}><option value="exists">Exists</option><option value="equals">Equals</option><option value="not_equals">Not equals</option><option value="contains">Contains</option><option value="greater_than">Greater than</option><option value="less_than">Less than</option></select></label>}
             {selectedNode.data.nodeType === 'output.log' && <label>Message<input value={String(selectedNode.data.message ?? '')} onChange={(e) => updateSelectedNode({ message: e.target.value })} maxLength={500} /></label>}
+            {selectedNode.data.nodeType === 'code.run' && <>
+              <label>JavaScript (read `input`, then return a value)<textarea value={String(selectedNode.data.code ?? '')} onChange={(e) => updateSelectedNode({ code: e.target.value })} maxLength={16384} rows={8} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'http.request' && <>
+              <label>Method<select value={String(selectedNode.data.method ?? 'GET')} onChange={(e) => updateSelectedNode({ method: e.target.value })}>{['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
+              <label>URL<input value={String(selectedNode.data.url ?? '')} onChange={(e) => updateSelectedNode({ url: e.target.value })} maxLength={2048} /></label>
+              <label>Body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={20000} rows={4} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
             {selectedNode.data.nodeType === 'ai.generate' && <>
               <label>OpenAI credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose credential</option>{credentials.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
               <label>Model<input value={String(selectedNode.data.model ?? 'gpt-4o-mini')} onChange={(e) => updateSelectedNode({ model: e.target.value })} maxLength={120} /></label>
