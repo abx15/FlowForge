@@ -168,6 +168,28 @@ function UsersTab() {
     finally { setBusyId(''); }
   }
 
+  async function grantPlan(u: AdminUser) {
+    const tier = prompt('Plan tier: PRO or PREMIUM', 'PRO')?.trim().toUpperCase();
+    if (!tier) return;
+    if (!['PRO', 'PREMIUM'].includes(tier)) { alert('Choose PRO or PREMIUM.'); return; }
+    const reason = prompt('Reason for this manual grant (required):')?.trim();
+    if (!reason) return;
+    const expiryInput = prompt('Expiry date/time in ISO format, or leave blank for permanent access:', '');
+    if (expiryInput === null) return;
+    const expiresAt = expiryInput.trim();
+    if (expiresAt && !Number.isFinite(Date.parse(expiresAt))) { alert('Enter a valid ISO date/time or leave it blank.'); return; }
+    if (!confirm(`Grant ${tier} to ${u.email} ${expiresAt ? `until ${expiresAt}` : 'permanently'}?`)) return;
+    setBusyId(u.id);
+    try {
+      await api(`platform/admin/users/${u.id}/plan-grants`, {
+        method: 'POST',
+        body: JSON.stringify({ tier, reason, ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}) }),
+      });
+      alert(`${tier} access granted to ${u.email}.`);
+    } catch (e) { alert(e instanceof Error ? e.message : 'Plan grant failed.'); }
+    finally { setBusyId(''); }
+  }
+
   return (
     <Card title="User management" action={<Pager data={data} onPage={(p) => { setPage(p); void reload(p); }} />}>
       <Toolbar>
@@ -194,6 +216,7 @@ function UsersTab() {
               <td>{u._count?.memberships ?? 0}</td>
               <td>{fmtDate(u.createdAt)}</td>
               <td>
+                <button className="ff-link" disabled={busyId === u.id} onClick={() => grantPlan(u)}>Grant Pro/Premium</button>
                 <button className="ff-link" disabled={busyId === u.id} onClick={() => toggleSuspend(u)}>
                   {u.suspendedAt ? 'Reinstate' : 'Suspend'}
                 </button>
