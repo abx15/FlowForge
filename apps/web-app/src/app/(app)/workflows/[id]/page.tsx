@@ -27,6 +27,10 @@ type FlowNodeData = {
   body?: string;
   channel?: string;
   text?: string;
+  owner?: string;
+  repository?: string;
+  eventType?: string;
+  payload?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
@@ -104,6 +108,10 @@ export default function WorkflowEditorPage() {
   const [newOutputKey, setNewOutputKey] = useState('aiResult');
   const [newSlackChannel, setNewSlackChannel] = useState('general');
   const [newSlackText, setNewSlackText] = useState('Workflow completed: {{payload}}');
+  const [newGithubOwner, setNewGithubOwner] = useState('');
+  const [newGithubRepository, setNewGithubRepository] = useState('');
+  const [newGithubEventType, setNewGithubEventType] = useState('flowforge.workflow.completed');
+  const [newGithubPayload, setNewGithubPayload] = useState('{\n  "status": "completed"\n}');
   const [error, setError] = useState('');
   const [staleConflict, setStaleConflict] = useState(false);
 
@@ -117,7 +125,7 @@ export default function WorkflowEditorPage() {
         const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (credentialsResponse.ok) {
           const credentialItems: CredentialOption[] = await credentialsResponse.json();
-          setCredentials(credentialItems.filter((item) => ['openai', 'slack'].includes(item.provider)));
+          setCredentials(credentialItems.filter((item) => ['openai', 'slack', 'github'].includes(item.provider)));
           if (credentialItems.some((item) => item.provider === 'openai')) setNewCredentialId(credentialItems.find((item) => item.provider === 'openai')!.id);
         }
         const response = await fetch('/api/proxy/workflows/' + params.id, { headers: { 'x-workspace-id': firstWorkspace.id } });
@@ -202,6 +210,14 @@ export default function WorkflowEditorPage() {
     if (newNodeType === 'code.run') {
       data.code = 'return { ok: true };';
       data.outputKey = 'codeResult';
+    }
+    if (newNodeType === 'github.repository.dispatch') {
+      data.credentialId = newCredentialId;
+      data.owner = newGithubOwner.trim();
+      data.repository = newGithubRepository.trim();
+      data.eventType = newGithubEventType.trim();
+      data.payload = newGithubPayload;
+      data.outputKey = 'githubDispatch';
     }
     if (newNodeType === 'slack.message.send') {
       data.credentialId = newCredentialId;
@@ -535,6 +551,7 @@ export default function WorkflowEditorPage() {
               <option value="ai.generate">AI generation</option>
               <option value="http.request">HTTP request</option>
               <option value="slack.message.send">Send Slack message</option>
+              <option value="github.repository.dispatch">GitHub repository dispatch</option>
               <option value="code.run">Run code</option>
             </select>
           </label>
@@ -549,6 +566,19 @@ export default function WorkflowEditorPage() {
               <input value={newValue} onChange={(e) => setNewValue(e.target.value)} maxLength={500} />
             </label>
           )}
+          {newNodeType === 'github.repository.dispatch' && <>
+            <label>GitHub credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose GitHub credential</option>
+                {credentials.filter((item) => item.provider === 'github').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Repository owner<input value={newGithubOwner} onChange={(e) => setNewGithubOwner(e.target.value)} maxLength={39} placeholder="octocat" /></label>
+            <label>Repository name<input value={newGithubRepository} onChange={(e) => setNewGithubRepository(e.target.value)} maxLength={100} placeholder="my-automation" /></label>
+            <label>Event type<input value={newGithubEventType} onChange={(e) => setNewGithubEventType(e.target.value)} maxLength={100} /></label>
+            <label>Client payload JSON<textarea value={newGithubPayload} onChange={(e) => setNewGithubPayload(e.target.value)} maxLength={20000} rows={6} /></label>
+            <p className="library-note">Triggers GitHub Actions via repository_dispatch. FlowForge adds an execution/node marker to the payload.</p>
+          </>}
           {newNodeType === 'slack.message.send' && <>
             <label>Slack credential
               <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
@@ -600,6 +630,14 @@ export default function WorkflowEditorPage() {
               <label>URL<input value={String(selectedNode.data.url ?? '')} onChange={(e) => updateSelectedNode({ url: e.target.value })} maxLength={2048} /></label>
               <label>Body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={20000} rows={4} /></label>
               <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'github.repository.dispatch' && <>
+              <label>GitHub credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose GitHub credential</option>{credentials.filter((item) => item.provider === 'github').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Repository owner<input value={String(selectedNode.data.owner ?? '')} onChange={(e) => updateSelectedNode({ owner: e.target.value })} maxLength={39} /></label>
+              <label>Repository name<input value={String(selectedNode.data.repository ?? '')} onChange={(e) => updateSelectedNode({ repository: e.target.value })} maxLength={100} /></label>
+              <label>Event type<input value={String(selectedNode.data.eventType ?? '')} onChange={(e) => updateSelectedNode({ eventType: e.target.value })} maxLength={100} /></label>
+              <label>Client payload JSON<textarea value={String(selectedNode.data.payload ?? '{}')} onChange={(e) => updateSelectedNode({ payload: e.target.value })} maxLength={20000} rows={6} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'githubDispatch')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
             </>}
             {selectedNode.data.nodeType === 'slack.message.send' && <>
               <label>Slack credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Slack credential</option>{credentials.filter((item) => item.provider === 'slack').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

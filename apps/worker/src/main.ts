@@ -4,6 +4,7 @@ import IORedis from 'ioredis';
 import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
 import { executeSandboxedCode } from '@flowforge/sandbox';
 import { sendSlackMessage, slackClientMessageId } from './integrations/slack';
+import { dispatchGitHubRepositoryEvent } from './integrations/github';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, interpolateTemplate, type WorkflowGraph, type GraphEdge } from '@flowforge/workflow-engine';
 import { performHttpRequest } from './http';
 import { replayStep } from './replay';
@@ -253,6 +254,43 @@ async function execute(job: Job<ExecutionJob>) {
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
+      } else if (nodeType === 'github.repository.dispatch') {
+        const credentialId = data.credentialId;
+        const owner = data.owner;
+        const repository = data.repository;
+        const eventType = data.eventType;
+        if (typeof credentialId !== 'string' || typeof owner !== 'string' || typeof repository !== 'string' || typeof eventType !== 'string') {
+          throw new Error(`GitHub dispatch node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'github',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`GitHub credential ${credentialId} was not found for this workspace or is not a GitHub credential.`);
+        const payloadTemplate = typeof data.payload === 'string' ? interpolateTemplate(data.payload, state) : '{}';
+        let clientPayload: Record<string, unknown>;
+        try {
+          const parsed = JSON.parse(payloadTemplate);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Payload must be a JSON object.');
+          clientPayload = parsed as Record<string, unknown>;
+        } catch (error) {
+          throw new Error(error instanceof Error ? `GitHub dispatch payload is invalid JSON: ${error.message}` : 'GitHub dispatch payload is invalid JSON.');
+        }
+        clientPayload._flowforge = { executionId: execution.id, nodeId: node.id };
+        const dispatched = await dispatchGitHubRepositoryEvent({
+          token: decryptSecret(credential.secretCiphertext),
+          owner: interpolateTemplate(owner, state),
+          repository: interpolateTemplate(repository, state),
+          eventType,
+          clientPayload,
+        });
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'githubDispatch';
+        state[outputKey] = dispatched;
+        stepOutput = { outputKey, ...dispatched };
       } else if (nodeType === 'slack.message.send') {
         const credentialId = data.credentialId;
         const channelTemplate = data.channel;

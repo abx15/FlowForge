@@ -48,3 +48,13 @@ test('validates Slack node credential, channel, and message fields', () => {
   assert.ok(errors.some((issue) => issue.includes('channel')));
   assert.ok(errors.some((issue) => issue.includes('message text')));
 });
+
+
+test('validates GitHub repository dispatch node settings', () => {
+  const value = graph();
+  value.nodes[1].data = { nodeType: 'github.repository.dispatch', credentialId: '', owner: 'bad owner', repository: '', eventType: 'bad event type' };
+  const errors = validateEditorGraph(value.nodes, value.edges);
+  assert.ok(errors.some((issue) => issue.includes('GitHub credential')));
+  assert.ok(errors.some((issue) => issue.includes('valid owner')));
+  assert.ok(errors.some((issue) => issue.includes('valid event type')));
+});
