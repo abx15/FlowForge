@@ -162,6 +162,11 @@ export class PlatformAdminController {
   @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST')
   workflows(@Query() q: ListWorkflowsDto) { return this.admin.listWorkflows(q); }
 
+  @Get('executions/:id/trace')
+  @PlatformPermissions('executions:read')
+  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST')
+  executionTrace(@Param('id') id: string) { return this.admin.getExecutionTrace(id); }
+
   @Get('executions/dead-letter')
   @PlatformPermissions('executions:dead-letter')
   @PlatformRoles('SUPERADMIN')
