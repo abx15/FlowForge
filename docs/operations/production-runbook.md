@@ -45,6 +45,20 @@ Do not use `allkeys_lru` or another eviction policy for the queue database. If a
 
 This repository Blueprint deliberately accepts `REDIS_URL` as a manually managed secret instead of creating a second Redis database or silently switching the production queue to a new instance.
 
+## Observed live Redis configuration (2026-12-27)
+
+The connected Render workspace currently has a Key Value service named `flowforge-redis` on the Free plan with `maxmemoryPolicy=allkeys_lru` and `persistenceMode=off`. This does **not** meet BullMQ's recommended queue configuration. Treat this as a production reliability blocker, not as a documentation-only setting.
+
+The available Render connection can inspect this Key Value service but cannot update its eviction policy in place. Do not simply change the API/worker `REDIS_URL` to a newly created Redis instance: queued jobs and locks in the old instance would not be migrated. Plan a controlled queue cutover:
+
+1. Pause new workflow triggers/schedules and wait for active executions to finish; inspect queued, active, delayed and failed jobs.
+2. Provision a replacement Redis instance configured with `noeviction` (and persistence if supported by the selected plan/provider).
+3. Update API and worker `REDIS_URL` to the same replacement instance in one coordinated maintenance window.
+4. Deploy/restart both services, verify readiness and worker connectivity, then run a test workflow.
+5. Keep the old Redis instance temporarily for rollback only after confirming no jobs are still being processed from it; delete it only after the rollback window.
+
+Do not perform this cutover until queue-drain status and replacement capacity are verified. The current Free Key Value instance is non-persistent, so it should be treated as best-effort queue infrastructure rather than durable storage.
+
 ## Rollout checklist
 
 1. Merge the infrastructure PR after CI passes.
