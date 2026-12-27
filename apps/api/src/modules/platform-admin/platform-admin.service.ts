@@ -2,11 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { roleHasPermission } from '../auth/platform-permissions';
-
-const platformRoles = ['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'] as const;
-const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
-const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { redactExecutionData } from './execution-data-redaction';
 
 export interface Actor { sub: string; platformRole?: string }
 
@@ -16,6 +12,11 @@ const pageParams = (q: PageQuery) => {
   const pageSize = Math.min(Math.max(1, Math.floor(q.pageSize ?? 25) || 25), 100);
   return { page, pageSize, skip: (page - 1) * pageSize };
 };
+
+const platformRoles = ['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'] as const;
+const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
+const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class PlatformAdminService {
@@ -222,6 +223,38 @@ export class PlatformAdminService {
     return {
       items: items.map((w) => ({ ...w, _count: { ...w._count, executions: executionsLast7Days.get(w.id) ?? 0 } })),
       page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
+  async getExecutionTrace(executionId: string) {
+    const execution = await this.prisma.execution.findUnique({
+      where: { id: executionId },
+      include: {
+        workflowVersion: {
+          select: {
+            version: true,
+            workflow: { select: { id: true, name: true, workspace: { select: { id: true, name: true } } } },
+          },
+        },
+        steps: {
+          orderBy: [{ attempt: 'asc' }, { stepOrder: 'asc' }],
+          select: {
+            id: true, nodeId: true, nodeType: true, stepOrder: true, attempt: true, status: true,
+            startedAt: true, finishedAt: true, input: true, output: true, error: true,
+          },
+        },
+      },
+    });
+    if (!execution) throw new NotFoundException('Execution not found.');
+    return {
+      ...execution,
+      error: redactExecutionData(execution.error),
+      steps: execution.steps.map((step) => ({
+        ...step,
+        input: redactExecutionData(step.input),
+        output: redactExecutionData(step.output),
+        error: redactExecutionData(step.error),
+      })),
     };
   }
 
