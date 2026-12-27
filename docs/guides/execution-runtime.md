@@ -37,11 +37,14 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 5. PostgreSQL is the durable record; Redis is only queue transport and coordination.
 6. `apps/worker` and the API queue refuse to start without `REDIS_URL`.
 7. PostgreSQL outbox rows are the durable dispatch intent; the API scheduler republishes due PENDING rows in bounded batches.
-8. BullMQ stalled-job detection is enabled; jobs that lose their worker lock can be reclaimed up to the configured stalled limit.
+8. The scheduler reconciles older QUEUED executions against BullMQ; if a PUBLISHED outbox event has no corresponding queue job, it is returned to PENDING and safely republished.
+9. Reconciliation never duplicates RUNNING executions and applies a minimum 90-second age threshold before considering a queued job missing.
+10. BullMQ stalled-job detection is enabled; jobs that lose their worker lock can be reclaimed up to the configured stalled limit.
 
 ## Planned Enhancements
 
 - Replace 2-second detail-page polling with Server-Sent Events (SSE) for realtime updates.
 - Add end-to-end and concurrency tests against live PostgreSQL and Redis.
-- Add dead-letter/recovery handling when Redis state is lost while PostgreSQL records remain queued/running.
+- Add operator-facing dead-letter inspection and controlled replay tooling.
+- Add recovery policy for RUNNING executions orphaned by prolonged worker loss, with lease/heartbeat evidence before any requeue.
 - Expand node-level timeout controls for future async integration nodes.
