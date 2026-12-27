@@ -2,35 +2,12 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { roleHasPermission } from '../auth/platform-permissions';
+import { redactExecutionData } from './execution-data-redaction';
 
 const platformRoles = ['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'] as const;
 const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
 const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const SENSITIVE_FIELD = /password|secret|token|authorization|api.?key|credential|cookie|private.?key/i;
-function redactExecutionData(value: unknown, depth = 0): unknown {
-  if (depth > 8) return '[TRUNCATED]';
-  if (typeof value === 'string') return value.length > 4_000 ? `${value.slice(0, 4_000)}…[TRUNCATED]` : value;
-  if (Array.isArray(value)) return value.slice(0, 100).map((item) => redactExecutionData(item, depth + 1));
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).slice(0, 100).map(([key, child]) => [
-      key,
-      SENSITIVE_FIELD.test(key) ? '[REDACTED]' : redactExecutionData(child, depth + 1),
-    ]));
-  }
-  return value;
-}
-
-
-export interface Actor { sub: string; platformRole?: string }
-
-interface PageQuery { page?: number; pageSize?: number }
-const pageParams = (q: PageQuery) => {
-  const page = Math.max(1, Math.floor(q.page ?? 1) || 1);
-  const pageSize = Math.min(Math.max(1, Math.floor(q.pageSize ?? 25) || 25), 100);
-  return { page, pageSize, skip: (page - 1) * pageSize };
-};
 
 @Injectable()
 export class PlatformAdminService {
