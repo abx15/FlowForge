@@ -49,6 +49,7 @@ test('claims a received delivery and atomically links it to one workflow executi
 test('resumes a delivery that already has an execution instead of creating another', async () => {
   const { service, linkedExecutions, dispatchedExisting } = setup({ executionId: 'execution-existing' });
   const result = await service.dispatchDelivery('delivery-1');
+  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(linkedExecutions.length, 0);
   assert.deepEqual(dispatchedExisting, ['execution-existing']);
