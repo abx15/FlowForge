@@ -12,6 +12,10 @@ function fakePrisma() {
   };
 }
 
+function fakeExecutions() {
+  return { dispatchPendingOutbox: async () => ({ scanned: 0, published: 0, deferred: 0, dead: 0 }) };
+}
+
 function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
   const saved = Object.keys(vars).map((key) => [key, process.env[key]] as const);
   for (const [key, value] of Object.entries(vars)) {
@@ -30,7 +34,7 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
 
 test('does not start a timer when SCHEDULER_DISABLED=true', () => {
   withEnv({ SCHEDULER_DISABLED: 'true', SCHEDULER_INTERVAL_MS: undefined }, () => {
-    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never);
+    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never, fakeExecutions() as never);
     service.onModuleInit();
     assert.equal((service as unknown as { timer?: unknown }).timer, undefined);
     service.onModuleDestroy();
@@ -52,6 +56,7 @@ test('tick dispatches due schedules and runs maintenance', async () => {
     const service = new SchedulerRunnerService(
       fakePrisma() as never,
       { dispatchDue: async () => { dispatches += 1; return { examined: 0, dispatched: 0, failed: 0, skipped: 0 }; } } as never,
+      fakeExecutions() as never,
     );
     service.onModuleInit();
     await (service as unknown as { tick(): Promise<void> }).tick();
@@ -66,6 +71,7 @@ test('tick skips overlapping runs', async () => {
     const service = new SchedulerRunnerService(
       fakePrisma() as never,
       { dispatchDue: async () => { dispatches += 1; return { examined: 0, dispatched: 0, failed: 0, skipped: 0 }; } } as never,
+      fakeExecutions() as never,
     ) as unknown as { running: boolean; tick(): Promise<void> };
     service.running = true;
     await service.tick();
