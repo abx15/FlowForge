@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { ROLE_SLUGS } from '../lib/nav';
 
 type LoginResponse = {
@@ -13,7 +13,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [apiStatus, setApiStatus] = useState<'connecting' | 'ready' | 'waking'>('connecting');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/warmup', { cache: 'no-store' })
+      .then((response) => { if (active) setApiStatus(response.ok ? 'ready' : 'waking'); })
+      .catch(() => { if (active) setApiStatus('waking'); });
+    return () => { active = false; };
+  }, []);
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,6 +104,7 @@ export default function LoginPage() {
           <p className="admin-subtitle">
             Your platform role determines which dashboard you land on. Tenant workspace accounts do not have console access.
           </p>
+          <p className="admin-auth-note" role="status" aria-live="polite">{apiStatus === 'connecting' ? 'Connecting to FlowForge services…' : apiStatus === 'ready' ? 'Services are ready.' : 'The server is waking up. You can still sign in; this may take a little longer.'}</p>
 
           <form onSubmit={login} className="admin-login-form">
             <label>
