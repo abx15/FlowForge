@@ -306,6 +306,9 @@ model WebhookDelivery {
   payload        Json
   executionId    String?               @unique
   error          Json?
+  attempts       Int                   @default(0)
+  processingAt   DateTime?
+  lastError      String?
   receivedAt     DateTime              @default(now())
   endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
   @@unique([endpointId, idempotencyKey])
@@ -314,6 +317,7 @@ model WebhookDelivery {
 
 enum WebhookDeliveryStatus {
   RECEIVED
+  PROCESSING
   DISPATCHED
   FAILED
 }
