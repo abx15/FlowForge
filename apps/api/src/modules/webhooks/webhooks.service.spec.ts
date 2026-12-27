@@ -39,6 +39,7 @@ function setup(options: { executionId?: string | null; dispatchFails?: boolean }
 test('claims a received delivery and atomically links it to one workflow execution', async () => {
   const { service, linkedExecutions, updates } = setup();
   const result = await service.dispatchDelivery('delivery-1');
+  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(result.executionId, 'execution-1');
   assert.equal(linkedExecutions.length, 1);
@@ -51,6 +52,7 @@ test('claims a received delivery and atomically links it to one workflow executi
 test('resumes a delivery that already has an execution instead of creating another', async () => {
   const { service, linkedExecutions, dispatchedExisting } = setup({ executionId: 'execution-existing' });
   const result = await service.dispatchDelivery('delivery-1');
+  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(linkedExecutions.length, 0);
   assert.deepEqual(dispatchedExisting, ['execution-existing']);
@@ -78,6 +80,7 @@ test('moves deliveries to FAILED after the retry limit is reached', async () => 
 test('workspace editors can manually replay only terminal failed deliveries', async () => {
   const { service, updates, linkedExecutions } = setup();
   const result = await service.retryFailedDelivery('user-1', 'workspace-1', 'workflow-1', 'endpoint-1', 'delivery-1');
+  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(updates[0].where.status, 'FAILED');
   assert.equal(updates[0].data.status, 'RECEIVED');
