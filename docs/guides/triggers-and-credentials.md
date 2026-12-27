@@ -18,6 +18,10 @@ FlowForge supports automated workflow triggering via timezone-aware cron schedul
 - Public ingress (`POST /api/v1/webhooks/:token`) verifies HMAC-SHA256 signatures over the **exact raw request body**.
 - 5-minute timestamp freshness check (`X-FlowForge-Timestamp`) and `Idempotency-Key` deduplication.
 - Persistent `WebhookDelivery` history and endpoint disable controls in the workflow editor.
+- Delivery state machine: `RECEIVED → PROCESSING → DISPATCHED` (or `FAILED` after 10 failed dispatch attempts).
+- The API scheduler retries `RECEIVED` deliveries and reclaims `PROCESSING` rows whose 2-minute lease expired.
+- Execution creation, execution outbox creation, and webhook-delivery-to-execution linking happen in one PostgreSQL transaction. If the API crashes after the transaction, recovery resumes the linked execution instead of creating a duplicate.
+- Idempotency-key retries can resume a previously received delivery; queue outages remain durable through the execution outbox.
 
 ### Webhook Signature Contract
 
@@ -87,5 +91,5 @@ const signature = createHmac('sha256', signingSecret)
 ## Planned Enhancements
 
 - OAuth credential lifecycle and additional outbound integration nodes (HTTP/email).
-- Delivery replay/retry controls from the UI.
+- Operator-facing delivery replay/retry controls from the UI for terminal `FAILED` deliveries.
 - Integration tests covering timezone/DST edge cases and webhook replay protection.
