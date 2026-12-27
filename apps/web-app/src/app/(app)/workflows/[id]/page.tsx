@@ -34,6 +34,9 @@ type FlowNodeData = {
   spreadsheetId?: string;
   range?: string;
   values?: string;
+  to?: string;
+  subject?: string;
+  body?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
@@ -118,6 +121,9 @@ export default function WorkflowEditorPage() {
   const [newSheetSpreadsheetId, setNewSheetSpreadsheetId] = useState('');
   const [newSheetRange, setNewSheetRange] = useState('Sheet1!A1');
   const [newSheetValues, setNewSheetValues] = useState('[["{{orderId}}", "{{status}}"]]');
+  const [newGmailTo, setNewGmailTo] = useState('{{email}}');
+  const [newGmailSubject, setNewGmailSubject] = useState('FlowForge workflow completed');
+  const [newGmailBody, setNewGmailBody] = useState('Hello, your workflow completed successfully.');
   const [error, setError] = useState('');
   const [staleConflict, setStaleConflict] = useState(false);
 
@@ -131,7 +137,7 @@ export default function WorkflowEditorPage() {
         const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (credentialsResponse.ok) {
           const credentialItems: CredentialOption[] = await credentialsResponse.json();
-          setCredentials(credentialItems.filter((item) => ['openai', 'slack', 'github', 'google_service_account'].includes(item.provider)));
+          setCredentials(credentialItems.filter((item) => ['openai', 'slack', 'github', 'google_service_account', 'gmail_oauth'].includes(item.provider)));
           if (credentialItems.some((item) => item.provider === 'openai')) setNewCredentialId(credentialItems.find((item) => item.provider === 'openai')!.id);
         }
         const response = await fetch('/api/proxy/workflows/' + params.id, { headers: { 'x-workspace-id': firstWorkspace.id } });
@@ -216,6 +222,13 @@ export default function WorkflowEditorPage() {
     if (newNodeType === 'code.run') {
       data.code = 'return { ok: true };';
       data.outputKey = 'codeResult';
+    }
+    if (newNodeType === 'gmail.message.send') {
+      data.credentialId = newCredentialId;
+      data.to = newGmailTo.trim();
+      data.subject = newGmailSubject.trim();
+      data.body = newGmailBody;
+      data.outputKey = 'gmailMessage';
     }
     if (newNodeType === 'google.sheets.append') {
       data.credentialId = newCredentialId;
@@ -566,6 +579,7 @@ export default function WorkflowEditorPage() {
               <option value="slack.message.send">Send Slack message</option>
               <option value="github.repository.dispatch">GitHub repository dispatch</option>
               <option value="google.sheets.append">Append Google Sheets rows</option>
+              <option value="gmail.message.send">Send Gmail message</option>
               <option value="code.run">Run code</option>
             </select>
           </label>
@@ -580,6 +594,18 @@ export default function WorkflowEditorPage() {
               <input value={newValue} onChange={(e) => setNewValue(e.target.value)} maxLength={500} />
             </label>
           )}
+          {newNodeType === 'gmail.message.send' && <>
+            <label>Gmail OAuth credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose Gmail OAuth credential</option>
+                {credentials.filter((item) => item.provider === 'gmail_oauth').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Recipient<input value={newGmailTo} onChange={(e) => setNewGmailTo(e.target.value)} maxLength={254} placeholder="name@example.com" /></label>
+            <label>Subject<input value={newGmailSubject} onChange={(e) => setNewGmailSubject(e.target.value)} maxLength={998} /></label>
+            <label>Message body<textarea value={newGmailBody} onChange={(e) => setNewGmailBody(e.target.value)} maxLength={50000} rows={6} /></label>
+            <p className="library-note">Requires a Google OAuth refresh token with the gmail.send scope. Sending email is an external side effect and may repeat if a workflow retries.</p>
+          </>}
           {newNodeType === 'google.sheets.append' && <>
             <label>Google service account
               <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
@@ -656,6 +682,13 @@ export default function WorkflowEditorPage() {
               <label>URL<input value={String(selectedNode.data.url ?? '')} onChange={(e) => updateSelectedNode({ url: e.target.value })} maxLength={2048} /></label>
               <label>Body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={20000} rows={4} /></label>
               <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'gmail.message.send' && <>
+              <label>Gmail OAuth credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Gmail OAuth credential</option>{credentials.filter((item) => item.provider === 'gmail_oauth').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Recipient<input value={String(selectedNode.data.to ?? '')} onChange={(e) => updateSelectedNode({ to: e.target.value })} maxLength={254} /></label>
+              <label>Subject<input value={String(selectedNode.data.subject ?? '')} onChange={(e) => updateSelectedNode({ subject: e.target.value })} maxLength={998} /></label>
+              <label>Message body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={50000} rows={6} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'gmailMessage')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
             </>}
             {selectedNode.data.nodeType === 'google.sheets.append' && <>
               <label>Google service account<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Google service account</option>{credentials.filter((item) => item.provider === 'google_service_account').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
