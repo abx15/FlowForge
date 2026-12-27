@@ -702,6 +702,59 @@ export class PlatformAdminService {
     return { ...updated, status: updated.suspendedAt ? 'SUSPENDED' : 'ACTIVE' };
   }
 
+  // ------------------------------------------------------------ PLAN GRANTS
+
+  async listUserPlanGrants(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, platformRole: true } });
+    if (!user) throw new NotFoundException('User not found.');
+    const items = await this.prisma.planGrant.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: { grantedBy: { select: { id: true, email: true, name: true } } },
+    });
+    const now = new Date();
+    const active = items.find((grant) => !grant.revokedAt && grant.startsAt <= now && (!grant.expiresAt || grant.expiresAt > now)) ?? null;
+    return { user, active, items };
+  }
+
+  async createUserPlanGrant(actor: Actor, userId: string, input: { tier: 'FREE' | 'PRO' | 'PREMIUM'; reason: string; expiresAt?: string }) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, platformRole: true } });
+    if (!user) throw new NotFoundException('User not found.');
+    if (user.platformRole !== 'USER') throw new BadRequestException('Plan grants can only be assigned to individual user accounts.');
+    const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) {
+      throw new BadRequestException('expiresAt must be a valid future date. Omit it for permanent access.');
+    }
+    const now = new Date();
+    const grant = await this.prisma.$transaction(async (tx) => {
+      await tx.planGrant.updateMany({
+        where: { userId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        data: { revokedAt: now },
+      });
+      return tx.planGrant.create({
+        data: {
+          userId,
+          grantedById: actor.sub,
+          tier: input.tier,
+          reason: input.reason.trim(),
+          expiresAt,
+        },
+        include: { grantedBy: { select: { id: true, email: true, name: true } } },
+      });
+    });
+    await this.audit(actor.sub, 'PLAN_GRANT_CREATED', 'PlanGrant', grant.id, { userId, email: user.email, tier: grant.tier, expiresAt: grant.expiresAt, reason: grant.reason });
+    return grant;
+  }
+
+  async revokeUserPlanGrant(actor: Actor, userId: string, grantId: string) {
+    const grant = await this.prisma.planGrant.findFirst({ where: { id: grantId, userId } });
+    if (!grant) throw new NotFoundException('Plan grant not found.');
+    if (grant.revokedAt) return grant;
+    const updated = await this.prisma.planGrant.update({ where: { id: grantId }, data: { revokedAt: new Date() } });
+    await this.audit(actor.sub, 'PLAN_GRANT_REVOKED', 'PlanGrant', grantId, { userId, tier: grant.tier, reason: grant.reason });
+    return updated;
+  }
+
   // ---------------------------------------------------------- ANNOUNCEMENTS
 
   async listAnnouncements(q: PageQuery) {
