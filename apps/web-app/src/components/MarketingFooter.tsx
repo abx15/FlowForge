@@ -20,6 +20,7 @@ export function MarketingFooter() {
             <Link href="/how-it-works">How it works</Link>
             <Link href="/use-cases">Use cases</Link>
             <Link href="/docs">Documentation</Link>
+            <Link href="/contact">Contact us</Link>
           </div>
           <div>
             <h4>Trust</h4>
