@@ -8,6 +8,21 @@ const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER
 const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const SENSITIVE_FIELD = /password|secret|token|authorization|api.?key|credential|cookie|private.?key/i;
+function redactExecutionData(value: unknown, depth = 0): unknown {
+  if (depth > 8) return '[TRUNCATED]';
+  if (typeof value === 'string') return value.length > 4_000 ? `${value.slice(0, 4_000)}…[TRUNCATED]` : value;
+  if (Array.isArray(value)) return value.slice(0, 100).map((item) => redactExecutionData(item, depth + 1));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).slice(0, 100).map(([key, child]) => [
+      key,
+      SENSITIVE_FIELD.test(key) ? '[REDACTED]' : redactExecutionData(child, depth + 1),
+    ]));
+  }
+  return value;
+}
+
+
 export interface Actor { sub: string; platformRole?: string }
 
 interface PageQuery { page?: number; pageSize?: number }
@@ -222,6 +237,38 @@ export class PlatformAdminService {
     return {
       items: items.map((w) => ({ ...w, _count: { ...w._count, executions: executionsLast7Days.get(w.id) ?? 0 } })),
       page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
+  async getExecutionTrace(executionId: string) {
+    const execution = await this.prisma.execution.findUnique({
+      where: { id: executionId },
+      include: {
+        workflowVersion: {
+          select: {
+            version: true,
+            workflow: { select: { id: true, name: true, workspace: { select: { id: true, name: true } } } },
+          },
+        },
+        steps: {
+          orderBy: [{ attempt: 'asc' }, { stepOrder: 'asc' }],
+          select: {
+            id: true, nodeId: true, nodeType: true, stepOrder: true, attempt: true, status: true,
+            startedAt: true, finishedAt: true, input: true, output: true, error: true,
+          },
+        },
+      },
+    });
+    if (!execution) throw new NotFoundException('Execution not found.');
+    return {
+      ...execution,
+      error: redactExecutionData(execution.error),
+      steps: execution.steps.map((step) => ({
+        ...step,
+        input: redactExecutionData(step.input),
+        output: redactExecutionData(step.output),
+        error: redactExecutionData(step.error),
+      })),
     };
   }
 
