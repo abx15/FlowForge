@@ -1,10 +1,17 @@
+# FlowForge production topology.
+# Both services intentionally run as Render Web Services so the worker can expose /health
+# on the free-compatible topology. Keep the worker branch on main in the Render Dashboard.
+# REDIS_URL must point to a persistent Redis instance configured with maxmemory-policy=noeviction.
 services:
   - type: web
     name: flowforge-api
-    env: docker
-    dockerfilePath: ./apps/api/Dockerfile
-    dockerContext: .
+    runtime: node
     plan: free
+    region: singapore
+    buildCommand: npm install -g pnpm@10.26.1 && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/api build
+    startCommand: pnpm --filter @flowforge/api start:prod
+    healthCheckPath: /health/ready
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
@@ -15,11 +22,11 @@ services:
       - key: API_PUBLIC_URL
         value: https://flowforge-api-rpm1.onrender.com
       - key: DATABASE_URL
-        sync: false  # Set manually from Neon
+        sync: false
       - key: DIRECT_URL
-        sync: false  # Set manually from Neon
+        sync: false
       - key: REDIS_URL
-        sync: false  # Set manually from Render Key Value
+        sync: false
       - key: JWT_ACCESS_SECRET
         sync: false
       - key: JWT_REFRESH_SECRET
@@ -31,9 +38,9 @@ services:
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT
-        value: 465
+        value: "465"
       - key: SMTP_SECURE
-        value: true
+        value: "true"
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS
@@ -41,18 +48,19 @@ services:
       - key: EMAIL_FROM
         sync: false
       - key: REQUIRE_EMAIL_VERIFICATION
-        value: true
+        value: "true"
       - key: SCHEDULER_INTERVAL_MS
-        value: 60000
+        value: "60000"
 
-  # Render has no free background workers; the worker serves /health, so it runs as a web service.
   - type: web
     name: flowforge-worker
-    env: docker
-    dockerfilePath: ./apps/worker/Dockerfile
-    healthCheckPath: /health
-    dockerContext: .
+    runtime: node
     plan: free
+    region: singapore
+    buildCommand: npm install -g pnpm@10.26.1 && pnpm install --no-frozen-lockfile && pnpm --filter @flowforge/database generate && pnpm --filter @flowforge/worker build
+    startCommand: pnpm --filter @flowforge/worker start:prod
+    healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
@@ -65,6 +73,6 @@ services:
       - key: CREDENTIAL_ENCRYPTION_KEY
         sync: false
       - key: WORKER_CONCURRENCY
-        value: 3
+        value: "3"
       - key: EXECUTION_TIMEOUT_MS
-        value: 300000
+        value: "300000"
