@@ -6,6 +6,7 @@ import { executeSandboxedCode } from '@flowforge/sandbox';
 import { sendSlackMessage, slackClientMessageId } from './integrations/slack';
 import { dispatchGitHubRepositoryEvent } from './integrations/github';
 import { appendGoogleSheetRows } from './integrations/google-sheets';
+import { sendGmailMessage } from './integrations/gmail';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, interpolateTemplate, type WorkflowGraph, type GraphEdge } from '@flowforge/workflow-engine';
 import { performHttpRequest } from './http';
 import { replayStep } from './replay';
@@ -255,6 +256,32 @@ async function execute(job: Job<ExecutionJob>) {
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
+      } else if (nodeType === 'gmail.message.send') {
+        const credentialId = data.credentialId;
+        const to = data.to;
+        const subject = data.subject;
+        const body = data.body;
+        if (typeof credentialId !== 'string' || typeof to !== 'string' || typeof subject !== 'string' || typeof body !== 'string') {
+          throw new Error(`Gmail node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'gmail_oauth',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`Gmail OAuth credential ${credentialId} was not found for this workspace.`);
+        const sent = await sendGmailMessage({
+          credentialJson: decryptSecret(credential.secretCiphertext),
+          to: interpolateTemplate(to, state),
+          subject: interpolateTemplate(subject, state),
+          body: interpolateTemplate(body, state),
+        });
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'gmailMessage';
+        state[outputKey] = sent;
+        stepOutput = { outputKey, ...sent };
       } else if (nodeType === 'google.sheets.append') {
         const credentialId = data.credentialId;
         const spreadsheetId = data.spreadsheetId;

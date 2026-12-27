@@ -25,7 +25,7 @@ const graphSchema = z.object({
 const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
   typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
 
-const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch', 'google.sheets.append']);
+const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch', 'google.sheets.append', 'gmail.message.send']);
 const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
 export function validateWorkflowGraph(value: unknown) {
@@ -64,10 +64,17 @@ export function validateWorkflowGraph(value: unknown) {
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) throw new BadRequestException(`AI node ${node.id} requires a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) throw new BadRequestException(`AI node ${node.id} requires an output key.`);
     }
+    if (nodeType === 'gmail.message.send') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`Gmail node ${node.id} requires a Gmail OAuth credential.`);
+      if (typeof data.to !== 'string' || !data.to.trim() || data.to.length > 254) throw new BadRequestException(`Gmail node ${node.id} requires a recipient address under 254 characters.`);
+      if (typeof data.subject !== 'string' || !data.subject.trim() || data.subject.length > 998 || /[\r\n]/.test(data.subject)) throw new BadRequestException(`Gmail node ${node.id} requires a subject under 998 characters without line breaks.`);
+      if (typeof data.body !== 'string' || !data.body.trim() || data.body.length > 50000) throw new BadRequestException(`Gmail node ${node.id} requires a message body under 50,000 characters.`);
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) throw new BadRequestException(`Gmail node ${node.id} has an invalid output key.`);
+    }
     if (nodeType === 'google.sheets.append') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`Google Sheets node ${node.id} requires a service-account credential.`);
       if (typeof data.spreadsheetId !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(data.spreadsheetId)) throw new BadRequestException(`Google Sheets node ${node.id} has an invalid spreadsheet ID.`);
-      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9]?[0-9]*(?::[A-Z]{1,3}[1-9]?[0-9]*)?)?$/.test(data.range)) throw new BadRequestException(`Google Sheets node ${node.id} has an invalid sheet range.`);
+      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9][0-9]*(?::[A-Z]{1,3}[1-9][0-9]*)?)?$/.test(data.range)) throw new BadRequestException(`Google Sheets node ${node.id} has an invalid sheet range.`);
       if (typeof data.values !== 'string' || !data.values.trim() || data.values.length > 20000) throw new BadRequestException(`Google Sheets node ${node.id} requires a JSON values array under 20,000 characters.`);
       let rows: unknown;
       try { rows = JSON.parse(data.values); } catch { throw new BadRequestException(`Google Sheets node ${node.id} values must be valid JSON.`); }
