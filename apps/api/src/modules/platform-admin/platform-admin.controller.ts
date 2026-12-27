@@ -170,7 +170,7 @@ export class PlatformAdminController {
   @Post('executions/dead-letter/:id/replay')
   @PlatformPermissions('executions:dead-letter')
   @PlatformRoles('SUPERADMIN')
-  replayDeadLetter(@Param('id') id: string) { return this.executionsService.replayDeadLetter(id); }
+  replayDeadLetter(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.executionsService.replayDeadLetter(id, req.user.sub); }
 
   @Get('executions')
   @PlatformPermissions('executions:read')
