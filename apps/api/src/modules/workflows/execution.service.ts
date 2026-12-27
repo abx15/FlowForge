@@ -204,6 +204,60 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     return { scanned: events.length, published };
   }
 
+  async listDeadLetterOutbox(limit = 25) {
+    const take = Math.min(Math.max(Math.floor(limit ?? 25), 1), 100);
+    const [items, total] = await Promise.all([
+      this.prisma.executionOutbox.findMany({
+        where: { status: 'DEAD' },
+        orderBy: { updatedAt: 'desc' },
+        take,
+        include: {
+          execution: {
+            select: {
+              id: true, status: true, error: true, createdAt: true, finishedAt: true,
+              workflowVersion: { select: { version: true, workflow: { select: { id: true, name: true, workspace: { select: { id: true, name: true } } } } } },
+            },
+          },
+        },
+      }),
+      this.prisma.executionOutbox.count({ where: { status: 'DEAD' } }),
+    ]);
+    return { items, total, limit: take };
+  }
+
+  /**
+   * Explicit SUPERADMIN recovery. The DB transaction claims the DEAD row and
+   * restores its execution before queue publication; deterministic job IDs
+   * make retries idempotent if the API process crashes after Redis accepts it.
+   */
+  async replayDeadLetter(outboxId: string) {
+    const event = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.executionOutbox.findUnique({
+        where: { id: outboxId },
+        select: { id: true, executionId: true, status: true, execution: { select: { status: true, error: true } } },
+      });
+      if (!current) throw new NotFoundException('Dead-letter event not found.');
+      if (current.status !== 'DEAD') throw new BadRequestException('Only DEAD outbox events can be replayed.');
+      const executionError = current.execution.error as { code?: string } | null;
+      if (current.execution.status !== 'FAILED' || executionError?.code !== 'OUTBOX_DISPATCH_EXHAUSTED') {
+        throw new BadRequestException('Execution is not eligible for dead-letter replay.');
+      }
+      const claimed = await tx.executionOutbox.updateMany({
+        where: { id: outboxId, status: 'DEAD' },
+        data: { status: 'PENDING', attempts: 0, availableAt: new Date(), lastError: null, publishedAt: null },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('Dead-letter event was already changed.');
+      const restored = await tx.execution.updateMany({
+        where: { id: current.executionId, status: 'FAILED' },
+        data: { status: 'QUEUED', error: Prisma.DbNull, finishedAt: null },
+      });
+      if (restored.count !== 1) throw new BadRequestException('Execution state changed; replay was not applied.');
+      return { id: current.id, executionId: current.executionId };
+    });
+    await this.dispatch(event.executionId);
+    return { success: true, outboxId: event.id, executionId: event.executionId, status: 'QUEUED' };
+  }
+
   async cancel(userId: string, workspaceId: string, executionId: string) {
     await this.workspaces.assertCanEdit(userId, workspaceId);
     const execution = await this.prisma.execution.findFirst({
