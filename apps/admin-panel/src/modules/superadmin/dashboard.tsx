@@ -482,7 +482,7 @@ function DeadLettersTab() {
     <Card title={`Dead-letter queue · ${data?.total ?? 0}`} action={<button className="ff-link" onClick={() => void reload()}>Refresh</button>}>
       <p className="ff-hint">These executions exhausted automatic queue-delivery retries. Replay is restricted to SUPERADMIN and is recorded in the audit log.</p>
       {error && <ErrorState message={error} onRetry={reload} />}
-      <DataTable head={['Workflow', 'Workspace', 'Execution', 'Attempts', 'Last error', 'Created', 'Action']} empty={!data?.items.length}>
+      <DataTable head={['Workflow', 'Workspace', 'Execution', 'Attempts', 'Last error', 'Created', 'Action']}>
         {data?.items.map((item) => (
           <tr key={item.id}>
             <td><b>{item.execution.workflowVersion.workflow.name}</b><small>Version {item.execution.workflowVersion.version}</small></td>
@@ -491,7 +491,7 @@ function DeadLettersTab() {
             <td>{item.attempts}</td>
             <td className="ff-cell-wrap">{item.lastError || item.execution.error?.message || '—'}</td>
             <td>{fmtDate(item.createdAt)}</td>
-            <td><button className="ff-button ff-button-primary" disabled={busyId === item.id} onClick={() => void replay(item)}>{busyId === item.id ? 'Replaying…' : 'Replay'}</button></td>
+            <td><button className="ff-link" disabled={busyId === item.id} onClick={() => void replay(item)}>{busyId === item.id ? 'Replaying…' : 'Replay'}</button></td>
           </tr>
         ))}
       </DataTable>
