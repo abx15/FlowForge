@@ -11,6 +11,7 @@ const navLinks = [
   { href: '/use-cases', label: 'Use cases' },
   { href: '/security', label: 'Security' },
   { href: '/docs', label: 'Docs' },
+  { href: '/contact', label: 'Contact' },
 ];
 
 export function MarketingNavbar() {
