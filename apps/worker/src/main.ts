@@ -336,7 +336,14 @@ async function execute(job: Job<ExecutionJob>) {
   }
 }
 
-const worker = new Worker('workflow-executions', execute, { connection, concurrency });
+const worker = new Worker('workflow-executions', execute, {
+  connection,
+  concurrency,
+  // BullMQ reclaims jobs whose worker process disappears before completing them.
+  stalledInterval: 30_000,
+  maxStalledCount: 2,
+  lockDuration: 60_000,
+});
 
 // Render free web services must expose an HTTP port. This endpoint also gives
 // external monitors a lightweight way to keep the worker process warm.
@@ -357,6 +364,8 @@ const healthServer = createServer(async (req, res) => {
 healthServer.listen(Number(process.env.PORT ?? 10000), '0.0.0.0');
 worker.on('completed', (job) => console.info('Execution completed', job.id));
 worker.on('failed', (job, error) => console.error('Execution failed', job?.id, error));
+worker.on('stalled', (jobId) => console.warn('Execution job stalled; BullMQ will attempt recovery', jobId));
+worker.on('error', (error) => console.error('FlowForge worker runtime error', error));
 
 async function shutdown() {
   healthServer.close();
