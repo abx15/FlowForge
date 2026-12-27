@@ -3,6 +3,7 @@ import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
 import { executeSandboxedCode } from '@flowforge/sandbox';
+import { sendSlackMessage, slackClientMessageId } from './integrations/slack';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, interpolateTemplate, type WorkflowGraph, type GraphEdge } from '@flowforge/workflow-engine';
 import { performHttpRequest } from './http';
 import { replayStep } from './replay';
@@ -252,6 +253,31 @@ async function execute(job: Job<ExecutionJob>) {
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
+      } else if (nodeType === 'slack.message.send') {
+        const credentialId = data.credentialId;
+        const channelTemplate = data.channel;
+        const textTemplate = data.text;
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'slackMessage';
+        if (typeof credentialId !== 'string' || typeof channelTemplate !== 'string' || typeof textTemplate !== 'string') {
+          throw new Error(`Slack node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'slack',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`Slack credential ${credentialId} was not found for this workspace or is not a Slack credential.`);
+        const sent = await sendSlackMessage({
+          token: decryptSecret(credential.secretCiphertext),
+          channel: interpolateTemplate(channelTemplate, state),
+          text: interpolateTemplate(textTemplate, state),
+          clientMsgId: slackClientMessageId(execution.id, node.id),
+        });
+        state[outputKey] = sent;
+        stepOutput = { outputKey, channel: sent.channel, timestamp: sent.timestamp, messageId: sent.messageId };
       } else if (nodeType === 'code.run') {
         const code = data.code;
         if (typeof code !== 'string' || !code.trim()) throw new Error(`Code node ${node.id} requires non-empty code.`);

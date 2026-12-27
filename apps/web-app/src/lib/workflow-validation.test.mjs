@@ -38,3 +38,13 @@ test('validates node-specific configuration before save', () => {
   assert.ok(errors.some((issue) => issue.includes('credential')));
   assert.ok(errors.some((issue) => issue.includes('prompt')));
 });
+
+
+test('validates Slack node credential, channel, and message fields', () => {
+  const value = graph();
+  value.nodes[1].data = { nodeType: 'slack.message.send', credentialId: '', channel: '', text: '' };
+  const errors = validateEditorGraph(value.nodes, value.edges);
+  assert.ok(errors.some((issue) => issue.includes('Slack credential')));
+  assert.ok(errors.some((issue) => issue.includes('channel')));
+  assert.ok(errors.some((issue) => issue.includes('message text')));
+});

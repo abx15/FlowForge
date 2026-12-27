@@ -3,7 +3,7 @@ export type EditorEdge = { source: string; target: string; sourceHandle?: string
 
 const SUPPORTED = new Set([
   'trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log',
-  'ai.generate', 'code.run', 'http.request',
+  'ai.generate', 'code.run', 'http.request', 'slack.message.send',
 ]);
 const CONDITION_OPERATORS = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
@@ -37,6 +37,12 @@ export function validateEditorGraph(nodes: EditorNode[], edges: EditorEdge[]): s
       if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) errors.push(`AI node ${node.id} needs a valid model.`);
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) errors.push(`AI node ${node.id} needs a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) errors.push(`AI node ${node.id} needs an output key.`);
+    }
+    if (type === 'slack.message.send') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`Slack node ${node.id} needs a Slack credential.`);
+      if (typeof data.channel !== 'string' || !data.channel.trim() || data.channel.length > 200) errors.push(`Slack node ${node.id} needs a channel under 200 characters.`);
+      if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 40000) errors.push(`Slack node ${node.id} needs message text under 40,000 characters.`);
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) errors.push(`Slack node ${node.id} has an invalid output key.`);
     }
     if (type === 'code.run' && (typeof data.code !== 'string' || !data.code.trim() || data.code.length > 16384)) {
       errors.push(`Code node ${node.id} needs code under 16,384 characters.`);

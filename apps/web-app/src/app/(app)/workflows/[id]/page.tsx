@@ -25,6 +25,8 @@ type FlowNodeData = {
   url?: string;
   method?: string;
   body?: string;
+  channel?: string;
+  text?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
@@ -100,6 +102,8 @@ export default function WorkflowEditorPage() {
   const [newModel, setNewModel] = useState('gpt-4o-mini');
   const [newPrompt, setNewPrompt] = useState('Summarize this information: {{payload}}');
   const [newOutputKey, setNewOutputKey] = useState('aiResult');
+  const [newSlackChannel, setNewSlackChannel] = useState('general');
+  const [newSlackText, setNewSlackText] = useState('Workflow completed: {{payload}}');
   const [error, setError] = useState('');
   const [staleConflict, setStaleConflict] = useState(false);
 
@@ -113,7 +117,7 @@ export default function WorkflowEditorPage() {
         const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (credentialsResponse.ok) {
           const credentialItems: CredentialOption[] = await credentialsResponse.json();
-          setCredentials(credentialItems.filter((item) => item.provider === 'openai'));
+          setCredentials(credentialItems.filter((item) => ['openai', 'slack'].includes(item.provider)));
           if (credentialItems.some((item) => item.provider === 'openai')) setNewCredentialId(credentialItems.find((item) => item.provider === 'openai')!.id);
         }
         const response = await fetch('/api/proxy/workflows/' + params.id, { headers: { 'x-workspace-id': firstWorkspace.id } });
@@ -198,6 +202,12 @@ export default function WorkflowEditorPage() {
     if (newNodeType === 'code.run') {
       data.code = 'return { ok: true };';
       data.outputKey = 'codeResult';
+    }
+    if (newNodeType === 'slack.message.send') {
+      data.credentialId = newCredentialId;
+      data.channel = newSlackChannel.trim();
+      data.text = newSlackText;
+      data.outputKey = 'slackMessage';
     }
     if (newNodeType === 'http.request') {
       data.url = 'https://api.github.com/zen';
@@ -524,6 +534,7 @@ export default function WorkflowEditorPage() {
               <option value="logic.condition">Condition</option>
               <option value="ai.generate">AI generation</option>
               <option value="http.request">HTTP request</option>
+              <option value="slack.message.send">Send Slack message</option>
               <option value="code.run">Run code</option>
             </select>
           </label>
@@ -538,11 +549,22 @@ export default function WorkflowEditorPage() {
               <input value={newValue} onChange={(e) => setNewValue(e.target.value)} maxLength={500} />
             </label>
           )}
+          {newNodeType === 'slack.message.send' && <>
+            <label>Slack credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose Slack credential</option>
+                {credentials.filter((item) => item.provider === 'slack').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Channel<input value={newSlackChannel} onChange={(e) => setNewSlackChannel(e.target.value)} maxLength={200} placeholder="#general or channel ID" /></label>
+            <label>Message<textarea value={newSlackText} onChange={(e) => setNewSlackText(e.target.value)} maxLength={40000} rows={5} /></label>
+            <p className="library-note">Use <code>{'{{stateKey}}'}</code> placeholders to include workflow state. Create a Slack credential in the Credential Vault first.</p>
+          </>}
           {newNodeType === 'ai.generate' && <>
             <label>OpenAI credential
               <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
                 <option value="">Choose credential</option>
-                {credentials.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+                {credentials.filter((item) => item.provider === 'openai').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
               </select>
             </label>
             <label>Model<input value={newModel} onChange={(e) => setNewModel(e.target.value)} maxLength={120} /></label>
@@ -578,6 +600,12 @@ export default function WorkflowEditorPage() {
               <label>URL<input value={String(selectedNode.data.url ?? '')} onChange={(e) => updateSelectedNode({ url: e.target.value })} maxLength={2048} /></label>
               <label>Body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={20000} rows={4} /></label>
               <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'slack.message.send' && <>
+              <label>Slack credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Slack credential</option>{credentials.filter((item) => item.provider === 'slack').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Channel<input value={String(selectedNode.data.channel ?? '')} onChange={(e) => updateSelectedNode({ channel: e.target.value })} maxLength={200} /></label>
+              <label>Message<textarea value={String(selectedNode.data.text ?? '')} onChange={(e) => updateSelectedNode({ text: e.target.value })} maxLength={40000} rows={5} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'slackMessage')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
             </>}
             {selectedNode.data.nodeType === 'ai.generate' && <>
               <label>OpenAI credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose credential</option>{credentials.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
