@@ -20,6 +20,7 @@ function setup(execution: any, canEdit = true, queueFails = false) {
       create: async ({ data }: any) => { outboxCreated.push(data); return { id: 'outbox-new', ...data }; },
       findUnique: async () => ({ id: 'outbox-new', executionId: 'exec-new', status: 'PENDING', attempts: 0 }),
       updateMany: async ({ data }: any) => { outboxUpdates.push(data); return { count: 1 }; },
+      findMany: async () => [],
     },
     $transaction: async (callback: (tx: any) => Promise<any>) => callback(prisma),
   };
@@ -29,13 +30,14 @@ function setup(execution: any, canEdit = true, queueFails = false) {
   const service: any = new WorkflowExecutionService(prisma, workspaces);
   service.connection.disconnect(); // no real Redis in unit tests
   service.queue = {
+    getJob: async () => null,
     add: async (...args: any[]) => {
       if (queueFails) throw new Error('Redis unavailable');
       queued.push(args);
     },
     close: async () => undefined,
   };
-  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates };
+  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma };
 }
 
 const failed = (extra: any = {}) => ({
@@ -75,4 +77,27 @@ test('retry is rejected for running/succeeded executions and archived workflows'
 test('retry hides executions from other workspaces and enforces edit rights', async () => {
   await assert.rejects(() => setup(null).service.retry('u', 'w', 'x'), NotFoundException);
   await assert.rejects(() => setup(failed(), false).service.retry('u', 'w', 'x'), ForbiddenException);
+});
+
+
+test('reconciliation reopens only published outbox events whose old queued job is missing', async () => {
+  const { service, prisma, outboxUpdates } = setup(failed());
+  prisma.executionOutbox.findMany = async () => [
+    { id: 'outbox-old', executionId: 'exec-old' },
+  ];
+  const result = await service.reconcileMissingQueueJobs(10, 90_000);
+  assert.deepEqual(result, { scanned: 1, recovered: 1 });
+  assert.equal(outboxUpdates[0].status, 'PENDING');
+  assert.equal(outboxUpdates[0].publishedAt, null);
+});
+
+test('reconciliation does not reopen events while the BullMQ job still exists', async () => {
+  const { service, prisma, outboxUpdates } = setup(failed());
+  prisma.executionOutbox.findMany = async () => [
+    { id: 'outbox-old', executionId: 'exec-old' },
+  ];
+  service.queue.getJob = async () => ({ id: 'exec-old' });
+  const result = await service.reconcileMissingQueueJobs(10, 90_000);
+  assert.deepEqual(result, { scanned: 1, recovered: 0 });
+  assert.equal(outboxUpdates.length, 0);
 });
