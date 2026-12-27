@@ -151,6 +151,44 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     await this.publishOutboxEvent(event);
   }
 
+  /**
+   * Detects executions whose durable outbox says PUBLISHED but whose BullMQ
+   * job disappeared (for example after Redis data loss). Only old QUEUED
+   * executions are eligible; RUNNING jobs are never duplicated here.
+   */
+  async reconcileMissingQueueJobs(limit = OUTBOX_BATCH_SIZE, staleAfterMs = 90_000) {
+    const cutoff = new Date(Date.now() - Math.max(staleAfterMs, 30_000));
+    const events = await this.prisma.executionOutbox.findMany({
+      where: {
+        status: 'PUBLISHED',
+        execution: { is: { status: 'QUEUED', createdAt: { lt: cutoff } } },
+      },
+      orderBy: { publishedAt: 'asc' },
+      take: Math.min(Math.max(limit, 1), 100),
+      select: { id: true, executionId: true },
+    });
+    let recovered = 0;
+    for (const event of events) {
+      const job = await this.queue.getJob(event.executionId);
+      if (job) continue;
+      const result = await this.prisma.executionOutbox.updateMany({
+        where: {
+          id: event.id,
+          status: 'PUBLISHED',
+          execution: { is: { status: 'QUEUED' } },
+        },
+        data: {
+          status: 'PENDING',
+          availableAt: new Date(),
+          publishedAt: null,
+          lastError: 'Queue job missing during reconciliation; scheduled for republish.',
+        },
+      });
+      recovered += result.count;
+    }
+    return { scanned: events.length, recovered };
+  }
+
   /** Called by the API scheduler; safe to run on multiple API replicas. */
   async dispatchPendingOutbox(limit = OUTBOX_BATCH_SIZE) {
     const events = await this.prisma.executionOutbox.findMany({
