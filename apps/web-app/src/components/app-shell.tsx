@@ -16,6 +16,7 @@ const baseNav = [
 const adminNav = [
   { href: '/settings/team', label: 'Team', icon: '☰' },
   { href: '/settings/credentials', label: 'Credentials', icon: '◇' },
+  { href: '/settings/integrations', label: 'Integrations', icon: '⇄' },
   { href: '/settings/usage', label: 'AI usage', icon: '✳' },
   { href: '/settings/security', label: 'Security', icon: '⛨' },
 ];
@@ -28,6 +29,7 @@ const pageTitles: Array<[string, string]> = [
   ['/support', 'Support'],
   ['/settings/team', 'Team'],
   ['/settings/credentials', 'Credentials'],
+  ['/settings/integrations', 'Integrations'],
   ['/settings/usage', 'AI usage'],
   ['/settings/security', 'Security'],
 ];
