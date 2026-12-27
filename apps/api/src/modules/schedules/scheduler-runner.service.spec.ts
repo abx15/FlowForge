@@ -43,7 +43,7 @@ test('does not start a timer when SCHEDULER_DISABLED=true', () => {
 
 test('does not start a timer when SCHEDULER_INTERVAL_MS is 0', () => {
   withEnv({ SCHEDULER_DISABLED: undefined, SCHEDULER_INTERVAL_MS: '0' }, () => {
-    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never);
+    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never, fakeExecutions() as never);
     service.onModuleInit();
     assert.equal((service as unknown as { timer?: unknown }).timer, undefined);
     service.onModuleDestroy();
