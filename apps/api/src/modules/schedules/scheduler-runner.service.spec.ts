@@ -13,7 +13,10 @@ function fakePrisma() {
 }
 
 function fakeExecutions() {
-  return { dispatchPendingOutbox: async () => ({ scanned: 0, published: 0, deferred: 0, dead: 0 }) };
+  return {
+    reconcileMissingQueueJobs: async () => ({ scanned: 0, recovered: 0 }),
+    dispatchPendingOutbox: async () => ({ scanned: 0, published: 0, deferred: 0, dead: 0 }),
+  };
 }
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
