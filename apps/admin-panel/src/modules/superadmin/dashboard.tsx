@@ -32,7 +32,7 @@ type Execution = { id: string; status: string; createdAt: string; startedAt?: st
 type Audit = { id: string; action: string; entityType: string; entityId: string; createdAt: string; actor: { email: string; name?: string | null } | null };
 type Health = { status: string; uptimeSeconds: number; checks: { api: string; database: { status: string; latencyMs: number }; queue: { queued: number; running: number; failed: number; redis?: string; worker?: string; counts?: { waiting: number; active: number; failed: number; delayed: number } | null; workerHeartbeatAt?: string | null }; schedules: { failedLast24h: number } }; timestamp: string };
 
-const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'dead-letters', 'analytics', 'system', 'tickets', 'audit', 'settings'] as const;
+const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'dead-letters', 'analytics', 'system', 'tickets', 'contact-inquiries', 'audit', 'settings'] as const;
 
 export default function SuperAdminDashboard() {
   const params = useSearchParams();
@@ -48,7 +48,7 @@ export default function SuperAdminDashboard() {
       {tab === 'dead-letters' && <DeadLettersTab />}
       {tab === 'analytics' && <AnalyticsTab />}
       {tab === 'system' && <SystemTab />}
-      {tab === 'tickets' && <TicketsTab />}
+      {tab === 'tickets' && <TicketsTab />}\n      {tab === 'contact-inquiries' && <ContactInquiriesTab />}
       {tab === 'audit' && <AuditTab />}
       {tab === 'settings' && <SettingsTab />}
     </>
@@ -568,6 +568,57 @@ function DeadLettersTab() {
         ))}
       </DataTable>
       {!data?.items.length && <EmptyState title="No dead-letter executions" hint="Queue delivery failures will appear here after the automatic retry limit is reached." />}
+    </Card>
+  );
+}
+
+
+type ContactInquiry = {
+  id: string; name: string; email: string; subject: string; category: string;
+  message: string; status: string; priority: string; createdAt: string;
+};
+
+function ContactInquiriesTab() {
+  const [status, setStatus] = useState('');
+  const path = `platform/admin/contact-inquiries${qs({ status, pageSize: 25 })}`;
+  const { data, loading, error, reload } = usePaged<ContactInquiry>(path, [status]);
+
+  async function update(id: string, field: 'status' | 'priority', value: string) {
+    try {
+      await api(`platform/admin/contact-inquiries/${id}`, {
+        method: 'PATCH', body: JSON.stringify({ [field]: value }),
+      });
+      await reload();
+    } catch (e) { alert(e instanceof Error ? e.message : 'Unable to update inquiry.'); }
+  }
+
+  return (
+    <Card title="Contact inquiries" action={<Pager data={data} onPage={(p) => { void reload(p); }} />}>
+      <Toolbar>
+        <Select value={status} onChange={setStatus}>
+          <option value="">All statuses</option>
+          {['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_USER', 'RESOLVED', 'CLOSED'].map((s) => <option key={s}>{s}</option>)}
+        </Select>
+      </Toolbar>
+      {loading ? <Skeleton rows={8} /> : error ? <ErrorState message={error} onRetry={() => reload()} /> : (
+        <DataTable head={['Contact', 'Subject', 'Category', 'Message', 'Status', 'Priority', 'Received']} empty={!data?.items.length}>
+          {data?.items.map((item) => (
+            <tr key={item.id}>
+              <td><b>{item.name}</b><small>{item.email}</small></td>
+              <td>{item.subject}</td>
+              <td>{item.category.replace(/_/g, ' ')}</td>
+              <td><details><summary>Read message</summary><p style={{ whiteSpace: 'pre-wrap', maxWidth: 320 }}>{item.message}</p></details></td>
+              <td><select value={item.status} onChange={(e) => update(item.id, 'status', e.target.value)}>
+                {['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_USER', 'RESOLVED', 'CLOSED'].map((s) => <option key={s}>{s}</option>)}
+              </select></td>
+              <td><select value={item.priority} onChange={(e) => update(item.id, 'priority', e.target.value)}>
+                {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((s) => <option key={s}>{s}</option>)}
+              </select></td>
+              <td>{fmtDate(item.createdAt)}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
     </Card>
   );
 }
