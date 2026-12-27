@@ -48,3 +48,12 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 - Add operator-facing dead-letter inspection and controlled replay tooling.
 - Add recovery policy for RUNNING executions orphaned by prolonged worker loss, with lease/heartbeat evidence before any requeue.
 - Expand node-level timeout controls for future async integration nodes.
+
+
+## Dead-letter operations
+
+- Outbox events move to `DEAD` after the configured dispatch-attempt limit; their executions are marked `FAILED` with `OUTBOX_DISPATCH_EXHAUSTED`.
+- SUPERADMIN-only endpoints expose dead-letter records at `GET /api/v1/platform/admin/executions/dead-letter` and allow an explicit replay at `POST /api/v1/platform/admin/executions/dead-letter/:id/replay`.
+- Replay is transactional: it claims only a `DEAD` event whose execution failed specifically from outbox dispatch exhaustion, resets its retry metadata, restores the execution to `QUEUED`, and writes an `EXECUTION_OUTBOX_REPLAYED` audit record.
+- Queue publication happens after the database transaction. If Redis is unavailable, the durable `PENDING` event remains eligible for scheduler retry; deterministic execution job IDs make repeated publication safe.
+- The audit enum addition is included as a Prisma migration and must be deployed through the normal migration pipeline before the new endpoint is used.
