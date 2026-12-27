@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ReactFlow, addEdge, Background, Controls, Handle, MiniMap, Position,
@@ -8,6 +8,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkspace } from '../../../../lib/workspace-context';
+import { validateEditorGraph } from '../../../../lib/workflow-validation';
 
 type FlowNodeData = {
   label: string;
@@ -138,6 +139,37 @@ export default function WorkflowEditorPage() {
     onEdgesChange(changes);
     setDirty(true);
   }, [onEdgesChange]);
+  const validationErrors = useMemo(
+    () => validateEditorGraph(
+      nodes.map((node) => ({ id: node.id, type: node.type, data: node.data as unknown as Record<string, unknown> })),
+      edges.map((edge) => ({ source: edge.source, target: edge.target, sourceHandle: edge.sourceHandle })),
+    ),
+    [nodes, edges],
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warnBeforeLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeave);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeave);
+  }, [dirty]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (dirty && !saving) void save();
+      } else if (event.key === 'Escape' && selectedNodeId) {
+        setSelectedNodeId(null);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [dirty, saving, selectedNodeId]);
+
   const selectedNode = nodes.find((node) => node.id === selectedNodeId);
   const updateSelectedNode = (patch: Partial<FlowNodeData>) => {
     if (!selectedNodeId) return;
@@ -184,6 +216,7 @@ export default function WorkflowEditorPage() {
 
   async function save() {
     if (!workflow || !workspaceId) return;
+    if (validationErrors.length) { setError(`Fix workflow validation errors first: ${validationErrors[0]}`); return; }
     setSaving(true); setMessage(''); setError('');
     try {
       const response = await fetch('/api/proxy/workflows/' + workflow.id, {
@@ -229,6 +262,7 @@ export default function WorkflowEditorPage() {
 
   async function publish() {
     if (!workflow || !workspaceId) return;
+    if (validationErrors.length) { setError(`Fix workflow validation errors first: ${validationErrors[0]}`); return; }
     if (dirty) { setError('Save your draft before publishing.'); return; }
     setPublishing(true); setMessage(''); setError('');
     try {
@@ -451,14 +485,15 @@ export default function WorkflowEditorPage() {
         <div className="editor-actions">
           <a href="/workflows">All workflows</a>
           <button className="run-button" onClick={run} disabled={running || !workflow}>{running ? 'Running…' : '▶ Test run'}</button>
-          <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
+          <button onClick={save} disabled={saving || !workflow || validationErrors.length > 0} title="Ctrl/Cmd + S">{saving ? 'Saving…' : 'Save draft'}</button>
           <button onClick={toggleHistory} disabled={!workflow}>{showHistory ? 'Hide versions' : 'Version history'}</button>
           <button onClick={toggleSchedules} disabled={!workflow}>{showSchedules ? 'Hide schedules' : 'Schedules'}</button>
           <button onClick={toggleWebhooks} disabled={!workflow}>{showWebhooks ? 'Hide webhooks' : 'Webhooks'}</button>
-          <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
+          <button onClick={publish} disabled={publishing || saving || dirty || !workflow || validationErrors.length > 0}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
       {error && <p className="auth-error editor-alert">{error}{staleConflict && <button className="conflict-reload" onClick={reloadLatestVersion} disabled={saving}>{saving ? 'Reloading…' : 'Reload latest version'}</button>}</p>}
+      {validationErrors.length > 0 && <section className="editor-validation" role="alert"><b>Fix these issues before saving or publishing</b><ul>{validationErrors.map((issue) => <li key={issue}>{issue}</li>)}</ul></section>}
       <div className="editor-body">
         <aside className="node-library">
           <p className="eyebrow">NODE LIBRARY</p>
@@ -590,7 +625,7 @@ export default function WorkflowEditorPage() {
           <p className="library-note">Condition nodes expose TRUE and FALSE connection handles. Save a valid graph before publishing.</p>
         </aside>
         <section className="canvas-wrap">
-          <div className="canvas-hint">Drag nodes · Connect handles · Delete selected nodes or edges</div>
+          <div className="canvas-hint">Drag nodes · Connect handles · Delete selected nodes or edges · Ctrl/Cmd+S saves · Esc deselects</div>
           <ReactFlow
             nodes={nodes}
             edges={edges}
