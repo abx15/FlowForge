@@ -3,24 +3,39 @@ import assert from 'node:assert/strict';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { WorkflowExecutionService } from './execution.service';
 
-function setup(execution: any, canEdit = true) {
+function setup(execution: any, canEdit = true, queueFails = false) {
   process.env.REDIS_URL = 'redis://127.0.0.1:6399';
   const created: any[] = [];
+  const outboxCreated: any[] = [];
   const queued: any[] = [];
+  const outboxUpdates: any[] = [];
   const prisma: any = {
     execution: {
       findFirst: async () => execution,
       create: async ({ data }: any) => { created.push(data); return { id: 'exec-new', ...data }; },
       update: async () => ({}),
+      updateMany: async () => ({ count: 0 }),
     },
+    executionOutbox: {
+      create: async ({ data }: any) => { outboxCreated.push(data); return { id: 'outbox-new', ...data }; },
+      findUnique: async () => ({ id: 'outbox-new', executionId: 'exec-new', status: 'PENDING', attempts: 0 }),
+      updateMany: async ({ data }: any) => { outboxUpdates.push(data); return { count: 1 }; },
+    },
+    $transaction: async (callback: (tx: any) => Promise<any>) => callback(prisma),
   };
   const workspaces: any = {
     assertCanEdit: async () => { if (!canEdit) throw new ForbiddenException('no'); },
   };
   const service: any = new WorkflowExecutionService(prisma, workspaces);
   service.connection.disconnect(); // no real Redis in unit tests
-  service.queue = { add: async (...args: any[]) => { queued.push(args); }, close: async () => undefined };
-  return { service: service as WorkflowExecutionService, created, queued };
+  service.queue = {
+    add: async (...args: any[]) => {
+      if (queueFails) throw new Error('Redis unavailable');
+      queued.push(args);
+    },
+    close: async () => undefined,
+  };
+  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates };
 }
 
 const failed = (extra: any = {}) => ({
@@ -28,13 +43,27 @@ const failed = (extra: any = {}) => ({
   workflowVersion: { workflow: { status: 'ACTIVE' } }, ...extra,
 });
 
-test('retry re-runs the same version with the same input and queues it', async () => {
-  const { service, created, queued } = setup(failed());
+test('retry creates execution and outbox atomically, then queues the same version/input', async () => {
+  const { service, created, outboxCreated, queued, outboxUpdates } = setup(failed());
   const result = await service.retry('u', 'w', 'exec-old');
   assert.deepEqual(created[0], { workflowVersionId: 'ver-2', input: { lead: 'ada' } });
+  assert.deepEqual(outboxCreated[0], { executionId: 'exec-new' });
   assert.equal(queued[0][0], 'execute-workflow');
   assert.equal(queued[0][1].executionId, 'exec-new');
+  assert.equal(queued[0][2].jobId, 'exec-new');
+  assert.equal(outboxUpdates[0].status, 'PUBLISHED');
   assert.equal(result.retryOf, 'exec-old');
+});
+
+test('queue outage leaves a durable pending outbox event for the scheduler to retry', async () => {
+  const { service, outboxCreated, queued, outboxUpdates } = setup(failed(), true, true);
+  const result = await service.retry('u', 'w', 'exec-old');
+  assert.equal(result.status, 'QUEUED');
+  assert.deepEqual(outboxCreated[0], { executionId: 'exec-new' });
+  assert.equal(queued.length, 0);
+  assert.equal(outboxUpdates[0].attempts, 1);
+  assert.equal(outboxUpdates[0].status, 'PENDING');
+  assert.ok(outboxUpdates[0].availableAt instanceof Date);
 });
 
 test('retry is rejected for running/succeeded executions and archived workflows', async () => {

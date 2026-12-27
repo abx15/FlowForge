@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../database/prisma.module';
 import { SchedulesService } from './schedules.service';
 import { runBoundedMaintenance } from './maintenance';
+import { WorkflowExecutionService } from '../workflows/execution.service';
 
 const DEFAULT_INTERVAL_MS = 60_000;
 
@@ -25,6 +26,7 @@ export class SchedulerRunnerService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly schedules: SchedulesService,
+    private readonly executions: WorkflowExecutionService,
   ) {}
 
   onModuleInit() {
@@ -52,11 +54,12 @@ export class SchedulerRunnerService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     const now = new Date();
     try {
+      const outbox = await this.executions.dispatchPendingOutbox(25);
       const schedules = await this.schedules.dispatchDue();
       const maintenance = await runBoundedMaintenance(this.prisma, now);
-      if (schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
+      if (outbox.published > 0 || schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
         this.logger.log(
-          JSON.stringify({ service: 'scheduler', ranAt: now.toISOString(), schedules, maintenance }),
+          JSON.stringify({ service: 'scheduler', ranAt: now.toISOString(), outbox, schedules, maintenance }),
         );
       }
     } catch (error) {

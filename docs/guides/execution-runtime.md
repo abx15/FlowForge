@@ -4,7 +4,10 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 
 ## Runtime Architecture
 
+- Transactional PostgreSQL outbox: execution creation and dispatch intent commit atomically before Redis is contacted.
 - Durable BullMQ execution queue with bounded retries and exponential backoff.
+- Outbox publisher retries transient Redis failures with capped exponential backoff and moves exhausted events to a DEAD state after 12 attempts.
+- Deterministic BullMQ job IDs (execution IDs) make the publish-after-crash window safe to replay while the queue job still exists.
 - Persistent `Execution` and `ExecutionStep` records in PostgreSQL (separate records per retry attempt).
 - Step-level input, output, error, order, status, and timestamps.
 - Branch-aware condition routing with explicit skipped-step records.
@@ -23,7 +26,7 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 | `logic.condition` | Evaluates safe comparisons (`exists`, `equals`, `not_equals`, `contains`, `greater_than`, `less_than`) |
 | `output.log` | Appends a structured log entry to execution output |
 | `ai.generate` | Executes an OpenAI completion with workspace credentials and token metering |
-| `code.run` | Executes constrained code in an isolated V8 VM context via `@flowforge/sandbox` inside the worker |
+| `code.run` | Executes constrained code in an isolated QuickJS WebAssembly runtime via `@flowforge/sandbox` inside the worker |
 
 ## Runtime Invariants
 
@@ -33,6 +36,8 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 4. Cancellation is cooperative for running jobs (halts cleanly at the next step boundary).
 5. PostgreSQL is the durable record; Redis is only queue transport and coordination.
 6. `apps/worker` and the API queue refuse to start without `REDIS_URL`.
+7. PostgreSQL outbox rows are the durable dispatch intent; the API scheduler republishes due PENDING rows in bounded batches.
+8. BullMQ stalled-job detection is enabled; jobs that lose their worker lock can be reclaimed up to the configured stalled limit.
 
 ## Planned Enhancements
 
