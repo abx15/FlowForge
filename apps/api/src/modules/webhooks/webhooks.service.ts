@@ -82,7 +82,7 @@ export class WebhooksService {
       where: { endpointId },
       orderBy: { receivedAt: 'desc' },
       take: 50,
-      select: { id: true, idempotencyKey: true, status: true, executionId: true, error: true, receivedAt: true },
+      select: { id: true, idempotencyKey: true, status: true, executionId: true, error: true, attempts: true, lastError: true, receivedAt: true },
     });
   }
 
@@ -153,6 +153,35 @@ export class WebhooksService {
       });
       throw error;
     }
+  }
+
+  async retryFailedDelivery(userId: string, workspaceId: string, workflowId: string, endpointId: string, deliveryId: string) {
+    await this.workspaces.assertCanEdit(userId, workspaceId);
+    const endpoint = await this.prisma.webhookEndpoint.findFirst({
+      where: { id: endpointId, workflowId, workflow: { workspaceId } },
+      select: { id: true },
+    });
+    if (!endpoint) throw new NotFoundException('Webhook endpoint not found.');
+    const delivery = await this.prisma.webhookDelivery.findFirst({
+      where: { id: deliveryId, endpointId },
+      select: { id: true, status: true },
+    });
+    if (!delivery) throw new NotFoundException('Webhook delivery not found.');
+    if (delivery.status !== 'FAILED') {
+      throw new BadRequestException('Only FAILED webhook deliveries can be manually retried.');
+    }
+    const reset = await this.prisma.webhookDelivery.updateMany({
+      where: { id: deliveryId, endpointId, status: 'FAILED' },
+      data: {
+        status: 'RECEIVED',
+        attempts: 0,
+        processingAt: null,
+        lastError: null,
+        error: Prisma.DbNull,
+      },
+    });
+    if (reset.count !== 1) throw new BadRequestException('Webhook delivery state changed; refresh and try again.');
+    return this.dispatchDelivery(deliveryId);
   }
 
   /** Scheduler recovery for accepted webhook deliveries interrupted by an API crash. */

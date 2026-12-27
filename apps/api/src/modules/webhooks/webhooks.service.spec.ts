@@ -7,8 +7,10 @@ function setup(options: { executionId?: string | null; dispatchFails?: boolean }
   const linkedExecutions: any[] = [];
   const dispatchedExisting: string[] = [];
   const prisma: any = {
+    webhookEndpoint: { findFirst: async () => ({ id: 'endpoint-1' }) },
     webhookDelivery: {
       updateMany: async ({ where, data }: any) => { updates.push({ where, data }); return { count: 1 }; },
+      findFirst: async () => ({ id: 'delivery-1', status: 'FAILED' }),
       findUnique: async () => ({
         id: 'delivery-1', status: 'PROCESSING', executionId: options.executionId ?? null,
         attempts: 1, payload: { orderId: 'o-1' },
@@ -29,14 +31,14 @@ function setup(options: { executionId?: string | null; dispatchFails?: boolean }
       dispatchedExisting.push(id);
     },
   };
-  const service = new WebhooksService(prisma, {} as any, executions);
+  const workspaces: any = { assertCanEdit: async () => ({ role: 'OWNER' }) };
+  const service = new WebhooksService(prisma, workspaces, executions);
   return { service, prisma, updates, linkedExecutions, dispatchedExisting };
 }
 
 test('claims a received delivery and atomically links it to one workflow execution', async () => {
   const { service, linkedExecutions, updates } = setup();
   const result = await service.dispatchDelivery('delivery-1');
-  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(result.executionId, 'execution-1');
   assert.equal(linkedExecutions.length, 1);
@@ -49,7 +51,6 @@ test('claims a received delivery and atomically links it to one workflow executi
 test('resumes a delivery that already has an execution instead of creating another', async () => {
   const { service, linkedExecutions, dispatchedExisting } = setup({ executionId: 'execution-existing' });
   const result = await service.dispatchDelivery('delivery-1');
-  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(linkedExecutions.length, 0);
   assert.deepEqual(dispatchedExisting, ['execution-existing']);
@@ -71,4 +72,24 @@ test('moves deliveries to FAILED after the retry limit is reached', async () => 
   });
   await assert.rejects(() => service.dispatchDelivery('delivery-1'));
   assert.equal(updates[1].data.status, 'FAILED');
+});
+
+
+test('workspace editors can manually replay only terminal failed deliveries', async () => {
+  const { service, updates, linkedExecutions } = setup();
+  const result = await service.retryFailedDelivery('user-1', 'workspace-1', 'workflow-1', 'endpoint-1', 'delivery-1');
+  assert.equal(result.status, 'DISPATCHED');
+  assert.equal(updates[0].where.status, 'FAILED');
+  assert.equal(updates[0].data.status, 'RECEIVED');
+  assert.equal(updates[0].data.attempts, 0);
+  assert.equal(linkedExecutions.length, 1);
+});
+
+test('manual replay rejects deliveries that are not FAILED', async () => {
+  const { service, prisma } = setup();
+  prisma.webhookDelivery.findFirst = async () => ({ id: 'delivery-1', status: 'DISPATCHED' });
+  await assert.rejects(
+    () => service.retryFailedDelivery('user-1', 'workspace-1', 'workflow-1', 'endpoint-1', 'delivery-1'),
+    /Only FAILED webhook deliveries/,
+  );
 });

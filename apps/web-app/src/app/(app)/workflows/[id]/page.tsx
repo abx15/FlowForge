@@ -29,7 +29,7 @@ type FlowNodeData = {
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
 type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceivedAt?: string | null; createdAt: string; _count?: { deliveries: number } };
-type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
+type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; error?: { message?: string } | null; attempts: number; lastError?: string | null; receivedAt: string };
 type CredentialOption = { id: string; name: string; provider: string };
 type SavedWorkflow = {
   message?: string;
@@ -448,6 +448,23 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  async function retryWebhookDelivery(deliveryId: string) {
+    if (!workflow || !workspaceId || !selectedWebhookId) return;
+    if (!window.confirm('Retry this failed webhook delivery? It may start the workflow again.')) return;
+    try {
+      const response = await fetch(
+        `/api/proxy/workflows/${workflow.id}/webhooks/${selectedWebhookId}/deliveries/${deliveryId}/retry`,
+        { method: 'POST', headers: { 'x-workspace-id': workspaceId } },
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not retry webhook delivery.');
+      setMessage(`Webhook delivery retry queued · ${data.executionId ?? data.id ?? deliveryId}`);
+      await viewWebhookDeliveries(selectedWebhookId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not retry webhook delivery.');
+    }
+  }
+
   async function run() {
     if (!workflow || !workspaceId) return;
     setRunning(true); setMessage(''); setError('');
@@ -612,8 +629,9 @@ export default function WorkflowEditorPage() {
             {selectedWebhookId && <div className="version-history">
               <p className="eyebrow">DELIVERY HISTORY</p>
               {webhookDeliveries.map((delivery) => <div key={delivery.id} className="version-item">
-                <span><b>{delivery.status}</b><small>{new Date(delivery.receivedAt).toLocaleString()} · {delivery.idempotencyKey}</small></span>
+                <span><b>{delivery.status}</b><small>{new Date(delivery.receivedAt).toLocaleString()} · {delivery.idempotencyKey} · {delivery.attempts} attempts</small>{(delivery.lastError || delivery.error?.message) && <small className="library-note">{delivery.lastError || delivery.error?.message}</small>}</span>
                 {delivery.executionId && <a href={'/executions/' + delivery.executionId}>Execution →</a>}
+                {delivery.status === 'FAILED' && <button onClick={() => retryWebhookDelivery(delivery.id)}>Retry delivery</button>}
               </div>)}
               {!webhookDeliveries.length && <p className="auth-muted">No webhook deliveries yet.</p>}
             </div>}

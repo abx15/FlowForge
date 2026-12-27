@@ -17,7 +17,7 @@ FlowForge supports automated workflow triggering via timezone-aware cron schedul
 - AES-256-GCM encrypted signing secrets (displayed once at creation, never returned by list APIs).
 - Public ingress (`POST /api/v1/webhooks/:token`) verifies HMAC-SHA256 signatures over the **exact raw request body**.
 - 5-minute timestamp freshness check (`X-FlowForge-Timestamp`) and `Idempotency-Key` deduplication.
-- Persistent `WebhookDelivery` history and endpoint disable controls in the workflow editor.
+- Persistent `WebhookDelivery` history, endpoint disable controls, and manual retry for terminal failed deliveries in the workflow editor.
 - Delivery state machine: `RECEIVED → PROCESSING → DISPATCHED` (or `FAILED` after 10 failed dispatch attempts).
 - The API scheduler retries `RECEIVED` deliveries and reclaims `PROCESSING` rows whose 2-minute lease expired.
 - Execution creation, execution outbox creation, and webhook-delivery-to-execution linking happen in one PostgreSQL transaction. If the API crashes after the transaction, recovery resumes the linked execution instead of creating a duplicate.
@@ -81,6 +81,7 @@ const signature = createHmac('sha256', signingSecret)
   - `POST /api/v1/workflows/:workflowId/webhooks`
   - `DELETE /api/v1/workflows/:workflowId/webhooks/:endpointId`
   - `GET /api/v1/workflows/:workflowId/webhooks/:endpointId/deliveries`
+  - `POST /api/v1/workflows/:workflowId/webhooks/:endpointId/deliveries/:deliveryId/retry` (workspace edit permission; only `FAILED` deliveries)
   - `POST /api/v1/webhooks/:token` (signed public ingress)
 - **Credentials**:
   - `GET /api/v1/credentials`
