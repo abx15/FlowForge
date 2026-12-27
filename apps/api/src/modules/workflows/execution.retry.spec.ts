@@ -93,7 +93,7 @@ test('reconciliation reopens only published outbox events whose old queued job i
 });
 
 test('reconciliation does not reopen events while the BullMQ job still exists', async () => {
-  const { service, prisma, outboxUpdates } = setup(failed());
+  const { service, prisma, outboxUpdates, queue } = setup(failed());
   prisma.executionOutbox.findMany = async () => [
     { id: 'outbox-old', executionId: 'exec-old' },
   ];
