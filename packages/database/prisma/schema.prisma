@@ -391,7 +391,7 @@ model TicketMessage {
   @@index([ticketId, createdAt])
 }
 
-enum AuditAction {
+enum AuditAction {\n  CONTACT_INQUIRY_UPDATED
   PLAN_GRANT_CREATED
   PLAN_GRANT_REVOKED
   USER_ROLE_CHANGED
