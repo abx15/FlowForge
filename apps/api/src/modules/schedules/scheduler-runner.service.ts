@@ -3,6 +3,7 @@ import { PrismaService } from '../database/prisma.module';
 import { SchedulesService } from './schedules.service';
 import { runBoundedMaintenance } from './maintenance';
 import { WorkflowExecutionService } from '../workflows/execution.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 
 const DEFAULT_INTERVAL_MS = 60_000;
 
@@ -27,6 +28,7 @@ export class SchedulerRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly schedules: SchedulesService,
     private readonly executions: WorkflowExecutionService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   onModuleInit() {
@@ -56,6 +58,7 @@ export class SchedulerRunnerService implements OnModuleInit, OnModuleDestroy {
     try {
       const reconciliation = await this.executions.reconcileMissingQueueJobs(25);
       const outbox = await this.executions.dispatchPendingOutbox(25);
+      const webhooks = await this.webhooks.dispatchPendingDeliveries(25);
       const schedules = await this.schedules.dispatchDue();
       const maintenance = await runBoundedMaintenance(this.prisma, now);
       if (reconciliation.recovered > 0 || outbox.published > 0 || schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
