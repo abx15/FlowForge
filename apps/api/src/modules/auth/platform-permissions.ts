@@ -10,6 +10,7 @@ export const PLATFORM_PERMISSIONS = [
   'users:read',
   'users:suspend',
   'roles:manage',
+  'plans:manage',
   'organizations:read',
   'organizations:manage',
   'workspaces:read',
