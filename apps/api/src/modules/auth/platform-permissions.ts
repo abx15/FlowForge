@@ -17,6 +17,7 @@ export const PLATFORM_PERMISSIONS = [
   'workflows:manage',
   'executions:read',
   'executions:manage',
+  'executions:dead-letter',
   'analytics:read',
   'tickets:read',
   'tickets:manage',

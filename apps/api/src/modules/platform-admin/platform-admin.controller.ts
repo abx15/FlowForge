@@ -7,6 +7,7 @@ import { PlatformRoles } from '../auth/platform-roles.decorator';
 import { PlatformPermissionGuard } from '../auth/platform-permission.guard';
 import { PlatformPermissions } from '../auth/platform-permissions.decorator';
 import { PlatformAdminService, type Actor } from './platform-admin.service';
+import { WorkflowExecutionService } from '../workflows/execution.service';
 
 class UpdatePlatformRoleDto {
   @IsString() @IsIn(['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'])
@@ -101,7 +102,7 @@ const actorOf = (req: AuthenticatedRequest): Actor => ({ sub: req.user.sub, plat
 @UseGuards(AccessTokenGuard, PlatformRoleGuard, PlatformPermissionGuard)
 @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT')
 export class PlatformAdminController {
-  constructor(private readonly admin: PlatformAdminService) {}
+  constructor(private readonly admin: PlatformAdminService, private readonly executionsService: WorkflowExecutionService) {}
 
   // ------------------------------------------------------------- SUPERADMIN
 
@@ -160,6 +161,16 @@ export class PlatformAdminController {
   @PlatformPermissions('workflows:read')
   @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST')
   workflows(@Query() q: ListWorkflowsDto) { return this.admin.listWorkflows(q); }
+
+  @Get('executions/dead-letter')
+  @PlatformPermissions('executions:dead-letter')
+  @PlatformRoles('SUPERADMIN')
+  deadLetterExecutions(@Query() q: PageDto) { return this.executionsService.listDeadLetterOutbox(q.pageSize); }
+
+  @Post('executions/dead-letter/:id/replay')
+  @PlatformPermissions('executions:dead-letter')
+  @PlatformRoles('SUPERADMIN')
+  replayDeadLetter(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.executionsService.replayDeadLetter(id, req.user.sub); }
 
   @Get('executions')
   @PlatformPermissions('executions:read')

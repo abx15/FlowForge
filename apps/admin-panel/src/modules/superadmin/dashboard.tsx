@@ -32,7 +32,7 @@ type Execution = { id: string; status: string; createdAt: string; startedAt?: st
 type Audit = { id: string; action: string; entityType: string; entityId: string; createdAt: string; actor: { email: string; name?: string | null } | null };
 type Health = { status: string; uptimeSeconds: number; checks: { api: string; database: { status: string; latencyMs: number }; queue: { queued: number; running: number; failed: number }; schedules: { failedLast24h: number } }; timestamp: string };
 
-const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'analytics', 'system', 'tickets', 'audit', 'settings'] as const;
+const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'dead-letters', 'analytics', 'system', 'tickets', 'audit', 'settings'] as const;
 
 export default function SuperAdminDashboard() {
   const params = useSearchParams();
@@ -45,6 +45,7 @@ export default function SuperAdminDashboard() {
       {tab === 'organizations' && <OrgsTab />}
       {tab === 'workflows' && <WorkflowsTab />}
       {tab === 'executions' && <ExecutionsTab />}
+      {tab === 'dead-letters' && <DeadLettersTab />}
       {tab === 'analytics' && <AnalyticsTab />}
       {tab === 'system' && <SystemTab />}
       {tab === 'tickets' && <TicketsTab />}
@@ -435,6 +436,66 @@ function SettingsTab() {
         <div><dt>Audit</dt><dd>Sensitive actions (role changes, suspensions, ticket updates) are recorded in Audit Logs.</dd></div>
       </dl>
       <p className="ff-hint">Feature flags and integration credentials are managed through environment configuration and the workspace credentials API — never exposed to the browser.</p>
+    </Card>
+  );
+}
+
+
+type DeadLetter = {
+  id: string;
+  executionId: string;
+  attempts: number;
+  lastError?: string | null;
+  createdAt: string;
+  execution: {
+    id: string;
+    status: string;
+    error?: { code?: string; message?: string } | null;
+    createdAt: string;
+    finishedAt?: string | null;
+    workflowVersion: {
+      version: number;
+      workflow: { id: string; name: string; workspace: { id: string; name: string } };
+    };
+  };
+};
+type DeadLetterResponse = { items: DeadLetter[]; total: number; limit: number };
+
+function DeadLettersTab() {
+  const { data, loading, error, reload } = useResource<DeadLetterResponse>('platform/admin/executions/dead-letter?pageSize=50', 30000);
+  const [busyId, setBusyId] = useState('');
+  async function replay(item: DeadLetter) {
+    if (!confirm(`Replay execution for "${item.execution.workflowVersion.workflow.name}"? This will queue the workflow again.`)) return;
+    setBusyId(item.id);
+    try {
+      await api(`platform/admin/executions/dead-letter/${item.id}/replay`, { method: 'POST' });
+      await reload();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Replay failed.');
+    } finally {
+      setBusyId('');
+    }
+  }
+  if (loading && !data) return <Skeleton rows={8} />;
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  return (
+    <Card title={`Dead-letter queue · ${data?.total ?? 0}`} action={<button className="ff-link" onClick={() => void reload()}>Refresh</button>}>
+      <p className="ff-hint">These executions exhausted automatic queue-delivery retries. Replay is restricted to SUPERADMIN and is recorded in the audit log.</p>
+      {error && <ErrorState message={error} onRetry={reload} />}
+      <DataTable head={['Workflow', 'Workspace', 'Execution', 'Attempts', 'Last error', 'Created', 'Action']}>
+        {data?.items.map((item) => (
+          <tr key={item.id}>
+            <td><b>{item.execution.workflowVersion.workflow.name}</b><small>Version {item.execution.workflowVersion.version}</small></td>
+            <td>{item.execution.workflowVersion.workflow.workspace.name}</td>
+            <td><code>{item.executionId}</code><small><Badge tone={statusTone(item.execution.status)}>{item.execution.status}</Badge></small></td>
+            <td>{item.attempts}</td>
+            <td className="ff-cell-wrap">{item.lastError || item.execution.error?.message || '—'}</td>
+            <td>{fmtDate(item.createdAt)}</td>
+            <td><button className="ff-link" disabled={busyId === item.id} onClick={() => void replay(item)}>{busyId === item.id ? 'Replaying…' : 'Replay'}</button></td>
+          </tr>
+        ))}
+      </DataTable>
+      {!data?.items.length && <EmptyState title="No dead-letter executions" hint="Queue delivery failures will appear here after the automatic retry limit is reached." />}
     </Card>
   );
 }
