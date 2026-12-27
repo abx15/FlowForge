@@ -1,0 +1,84 @@
+export type EditorNode = { id: string; type?: string; data?: Record<string, unknown> };
+export type EditorEdge = { source: string; target: string; sourceHandle?: string | null };
+
+const SUPPORTED = new Set([
+  'trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log',
+  'ai.generate', 'code.run', 'http.request',
+]);
+const CONDITION_OPERATORS = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
+
+function nodeType(node: EditorNode) {
+  return typeof node.data?.nodeType === 'string'
+    ? node.data.nodeType
+    : node.type === 'input' ? 'trigger.manual' : 'output.log';
+}
+
+/** Fast client-side feedback; the API remains the authoritative validator. */
+export function validateEditorGraph(nodes: EditorNode[], edges: EditorEdge[]): string[] {
+  const errors: string[] = [];
+  if (!nodes.length) return ['Add at least one node.'];
+  if (nodes.length > 500) errors.push('A workflow can contain at most 500 nodes.');
+  if (edges.length > 1500) errors.push('A workflow can contain at most 1,500 connections.');
+  const byId = new Map<string, EditorNode>();
+  for (const node of nodes) {
+    if (byId.has(node.id)) errors.push(`Duplicate node ID: ${node.id}.`);
+    byId.set(node.id, node);
+    const type = nodeType(node);
+    const data = node.data ?? {};
+    if (!SUPPORTED.has(type)) errors.push(`Node ${node.id} uses unsupported type ${type}.`);
+    if (['data.set', 'data.get', 'logic.condition'].includes(type) && (typeof data.key !== 'string' || !data.key.trim())) {
+      errors.push(`${type} node ${node.id} needs a state key.`);
+    }
+    if (type === 'logic.condition' && (typeof data.operator !== 'string' || !CONDITION_OPERATORS.has(data.operator))) {
+      errors.push(`Condition node ${node.id} needs a supported operator.`);
+    }
+    if (type === 'ai.generate') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`AI node ${node.id} needs a credential.`);
+      if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) errors.push(`AI node ${node.id} needs a valid model.`);
+      if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) errors.push(`AI node ${node.id} needs a prompt under 20,000 characters.`);
+      if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) errors.push(`AI node ${node.id} needs an output key.`);
+    }
+    if (type === 'code.run' && (typeof data.code !== 'string' || !data.code.trim() || data.code.length > 16384)) {
+      errors.push(`Code node ${node.id} needs code under 16,384 characters.`);
+    }
+    if (type === 'http.request' && (typeof data.url !== 'string' || !/^https?:\/\//i.test(data.url) || data.url.length > 2048)) {
+      errors.push(`HTTP node ${node.id} needs a valid http(s) URL.`);
+    }
+  }
+  const triggers = nodes.filter((node) => nodeType(node) === 'trigger.manual').map((node) => node.id);
+  if (!triggers.length) errors.push('Add at least one Manual Trigger node.');
+  const incoming = new Map(nodes.map((node) => [node.id, 0]));
+  const outgoing = new Map(nodes.map((node) => [node.id, [] as string[]]));
+  for (const edge of edges) {
+    const source = byId.get(edge.source);
+    if (!source || !byId.has(edge.target)) { errors.push('A connection references a node that does not exist.'); continue; }
+    if (edge.source === edge.target) { errors.push('A node cannot connect to itself.'); continue; }
+    if (nodeType(source) === 'logic.condition' && edge.sourceHandle && !['true', 'false', 'yes', 'no', '1', '0'].includes(edge.sourceHandle.toLowerCase())) {
+      errors.push('Condition connections must use TRUE or FALSE handles.');
+    }
+    outgoing.get(edge.source)!.push(edge.target);
+    incoming.set(edge.target, (incoming.get(edge.target) ?? 0) + 1);
+  }
+  const degrees = new Map(incoming);
+  const queue = nodes.filter((node) => degrees.get(node.id) === 0).map((node) => node.id);
+  const visited = new Set<string>();
+  while (queue.length) {
+    const id = queue.shift()!;
+    visited.add(id);
+    for (const target of outgoing.get(id) ?? []) {
+      degrees.set(target, (degrees.get(target) ?? 0) - 1);
+      if (degrees.get(target) === 0) queue.push(target);
+    }
+  }
+  if (visited.size !== nodes.length) errors.push('Workflow graph contains a cycle.');
+  const reachable = new Set(triggers);
+  const pending = [...triggers];
+  while (pending.length) {
+    const id = pending.shift()!;
+    for (const target of outgoing.get(id) ?? []) {
+      if (!reachable.has(target)) { reachable.add(target); pending.push(target); }
+    }
+  }
+  if (reachable.size !== nodes.length) errors.push('Connect every node to a Manual Trigger.');
+  return [...new Set(errors)].slice(0, 20);
+}
