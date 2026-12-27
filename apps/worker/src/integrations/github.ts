@@ -13,7 +13,7 @@ export async function dispatchGitHubRepositoryEvent(
   if (!input.token.trim()) throw new Error('GitHub credential is empty.');
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(input.owner)) throw new Error('GitHub owner is invalid.');
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(input.repository)) throw new Error('GitHub repository name is invalid.');
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(input.eventType)) throw new Error('GitHub dispatch event type is invalid.');
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(input.eventType)) throw new Error('GitHub dispatch event type is invalid.');
 
   const response = await fetcher(
     `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repository)}/dispatches`,
