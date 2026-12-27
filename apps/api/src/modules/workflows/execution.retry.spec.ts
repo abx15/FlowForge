@@ -10,6 +10,7 @@ function setup(execution: any, canEdit = true, queueFails = false) {
   const queued: any[] = [];
   const outboxUpdates: any[] = [];
   const audits: any[] = [];
+  const webhookLinks: any[] = [];
   const prisma: any = {
     execution: {
       findFirst: async () => execution,
@@ -17,6 +18,9 @@ function setup(execution: any, canEdit = true, queueFails = false) {
       update: async () => ({}),
       updateMany: async () => ({ count: 1 }),
     },
+    workflow: { findFirst: async () => ({ id: 'workflow-1' }) },
+    workflowVersion: { findFirst: async () => ({ id: 'published-version', version: 3 }) },
+    webhookDelivery: { updateMany: async ({ where, data }: any) => { webhookLinks.push({ where, data }); return { count: 1 }; } },
     executionOutbox: {
       create: async ({ data }: any) => { outboxCreated.push(data); return { id: 'outbox-new', ...data }; },
       findUnique: async () => ({ id: 'outbox-new', executionId: 'exec-new', status: 'PENDING', attempts: 0 }),
@@ -40,7 +44,7 @@ function setup(execution: any, canEdit = true, queueFails = false) {
     close: async () => undefined,
   };
   service.queue = queue;
-  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma, queue, audits };
+  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma, queue, audits, webhookLinks };
 }
 
 const failed = (extra: any = {}) => ({
@@ -123,4 +127,18 @@ test('dead-letter replay restores only exhausted dispatches and records the admi
   assert.equal(queued[0][2].jobId, 'exec-old');
   assert.equal(audits[0].actorId, 'admin-1');
   assert.equal(audits[0].action, 'EXECUTION_OUTBOX_REPLAYED');
+});
+
+
+test('published webhook execution and outbox are linked to the delivery in the same transaction', async () => {
+  const { service, created, outboxCreated, queued, webhookLinks } = setup(failed());
+  const result = await service.enqueuePublishedWorkflow('workflow-1', { payload: { id: 'order-1' } }, 'delivery-1');
+  assert.equal(result.executionId, 'exec-new');
+  assert.deepEqual(created[0], { workflowVersionId: 'published-version', input: { payload: { id: 'order-1' } } });
+  assert.deepEqual(outboxCreated[0], { executionId: 'exec-new' });
+  assert.deepEqual(webhookLinks[0], {
+    where: { id: 'delivery-1', executionId: null, status: 'PROCESSING' },
+    data: { executionId: 'exec-new' },
+  });
+  assert.equal(queued[0][2].jobId, 'exec-new');
 });
