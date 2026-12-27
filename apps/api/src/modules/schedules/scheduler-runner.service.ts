@@ -61,7 +61,7 @@ export class SchedulerRunnerService implements OnModuleInit, OnModuleDestroy {
       const webhooks = await this.webhooks.dispatchPendingDeliveries(25);
       const schedules = await this.schedules.dispatchDue();
       const maintenance = await runBoundedMaintenance(this.prisma, now);
-      if (reconciliation.recovered > 0 || outbox.published > 0 || schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
+      if (reconciliation.recovered > 0 || outbox.published > 0 || webhooks.dispatched > 0 || webhooks.recovered > 0 || schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
         this.logger.log(
           JSON.stringify({ service: 'scheduler', ranAt: now.toISOString(), reconciliation, outbox, schedules, maintenance }),
         );
