@@ -4,6 +4,15 @@ import { PrismaService } from '../database/prisma.module';
 import { roleHasPermission } from '../auth/platform-permissions';
 import { redactExecutionData } from './execution-data-redaction';
 
+export interface Actor { sub: string; platformRole?: string }
+
+interface PageQuery { page?: number; pageSize?: number }
+const pageParams = (q: PageQuery) => {
+  const page = Math.max(1, Math.floor(q.page ?? 1) || 1);
+  const pageSize = Math.min(Math.max(1, Math.floor(q.pageSize ?? 25) || 25), 100);
+  return { page, pageSize, skip: (page - 1) * pageSize };
+};
+
 const platformRoles = ['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'] as const;
 const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
 const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
