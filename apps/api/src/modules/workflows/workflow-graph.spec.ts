@@ -102,3 +102,22 @@ test('rejects GitHub dispatch nodes with invalid owner or event type', () => {
   };
   assert.throws(() => validateWorkflowGraph(graph), /invalid owner/);
 });
+
+
+test('accepts a configured Google Sheets append node', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = {
+    nodeType: 'google.sheets.append', credentialId: 'service-account-1',
+    spreadsheetId: 'sheet-id-123', range: 'Orders!A1:C', values: '[["order-1",120,true]]',
+  };
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
+});
+
+test('rejects Google Sheets node values that are not a bounded 2D array', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = {
+    nodeType: 'google.sheets.append', credentialId: 'service-account-1',
+    spreadsheetId: 'sheet-id-123', range: 'Orders!A1:C', values: '["not-a-row"]',
+  };
+  assert.throws(() => validateWorkflowGraph(graph), /2D array/);
+});

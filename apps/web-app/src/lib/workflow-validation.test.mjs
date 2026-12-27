@@ -58,3 +58,12 @@ test('validates GitHub repository dispatch node settings', () => {
   assert.ok(errors.some((issue) => issue.includes('valid owner')));
   assert.ok(errors.some((issue) => issue.includes('valid event type')));
 });
+
+
+test('validates Google Sheets append node configuration and row data', () => {
+  const value = graph();
+  value.nodes[1].data = { nodeType: 'google.sheets.append', credentialId: 'sa-1', spreadsheetId: 'sheet-id-123', range: 'Orders!A1:C', values: '[["order-1",120]]' };
+  assert.deepEqual(validateEditorGraph(value.nodes, value.edges), []);
+  value.nodes[1].data.values = '["not-a-row"]';
+  assert.ok(validateEditorGraph(value.nodes, value.edges).some((issue) => issue.includes('2D array')));
+});

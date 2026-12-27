@@ -31,6 +31,9 @@ type FlowNodeData = {
   repository?: string;
   eventType?: string;
   payload?: string;
+  spreadsheetId?: string;
+  range?: string;
+  values?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
@@ -112,6 +115,9 @@ export default function WorkflowEditorPage() {
   const [newGithubRepository, setNewGithubRepository] = useState('');
   const [newGithubEventType, setNewGithubEventType] = useState('flowforge.workflow.completed');
   const [newGithubPayload, setNewGithubPayload] = useState('{\n  "status": "completed"\n}');
+  const [newSheetSpreadsheetId, setNewSheetSpreadsheetId] = useState('');
+  const [newSheetRange, setNewSheetRange] = useState('Sheet1!A1');
+  const [newSheetValues, setNewSheetValues] = useState('[["{{orderId}}", "{{status}}"]]');
   const [error, setError] = useState('');
   const [staleConflict, setStaleConflict] = useState(false);
 
@@ -125,7 +131,7 @@ export default function WorkflowEditorPage() {
         const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (credentialsResponse.ok) {
           const credentialItems: CredentialOption[] = await credentialsResponse.json();
-          setCredentials(credentialItems.filter((item) => ['openai', 'slack', 'github'].includes(item.provider)));
+          setCredentials(credentialItems.filter((item) => ['openai', 'slack', 'github', 'google_service_account'].includes(item.provider)));
           if (credentialItems.some((item) => item.provider === 'openai')) setNewCredentialId(credentialItems.find((item) => item.provider === 'openai')!.id);
         }
         const response = await fetch('/api/proxy/workflows/' + params.id, { headers: { 'x-workspace-id': firstWorkspace.id } });
@@ -210,6 +216,13 @@ export default function WorkflowEditorPage() {
     if (newNodeType === 'code.run') {
       data.code = 'return { ok: true };';
       data.outputKey = 'codeResult';
+    }
+    if (newNodeType === 'google.sheets.append') {
+      data.credentialId = newCredentialId;
+      data.spreadsheetId = newSheetSpreadsheetId.trim();
+      data.range = newSheetRange.trim();
+      data.values = newSheetValues;
+      data.outputKey = 'sheetsAppend';
     }
     if (newNodeType === 'github.repository.dispatch') {
       data.credentialId = newCredentialId;
@@ -552,6 +565,7 @@ export default function WorkflowEditorPage() {
               <option value="http.request">HTTP request</option>
               <option value="slack.message.send">Send Slack message</option>
               <option value="github.repository.dispatch">GitHub repository dispatch</option>
+              <option value="google.sheets.append">Append Google Sheets rows</option>
               <option value="code.run">Run code</option>
             </select>
           </label>
@@ -566,6 +580,18 @@ export default function WorkflowEditorPage() {
               <input value={newValue} onChange={(e) => setNewValue(e.target.value)} maxLength={500} />
             </label>
           )}
+          {newNodeType === 'google.sheets.append' && <>
+            <label>Google service account
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose Google service account</option>
+                {credentials.filter((item) => item.provider === 'google_service_account').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Spreadsheet ID<input value={newSheetSpreadsheetId} onChange={(e) => setNewSheetSpreadsheetId(e.target.value)} maxLength={200} placeholder="Google Sheets spreadsheet ID" /></label>
+            <label>Sheet range<input value={newSheetRange} onChange={(e) => setNewSheetRange(e.target.value)} maxLength={120} placeholder="Sheet1!A1:C" /></label>
+            <label>Rows JSON<textarea value={newSheetValues} onChange={(e) => setNewSheetValues(e.target.value)} maxLength={20000} rows={6} /></label>
+            <p className="library-note">Create a Google service account, enable the Sheets API, and share the spreadsheet with its service-account email.</p>
+          </>}
           {newNodeType === 'github.repository.dispatch' && <>
             <label>GitHub credential
               <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
@@ -588,7 +614,7 @@ export default function WorkflowEditorPage() {
             </label>
             <label>Channel<input value={newSlackChannel} onChange={(e) => setNewSlackChannel(e.target.value)} maxLength={200} placeholder="#general or channel ID" /></label>
             <label>Message<textarea value={newSlackText} onChange={(e) => setNewSlackText(e.target.value)} maxLength={40000} rows={5} /></label>
-            <p className="library-note">Use <code>{'{{stateKey}}'}</code> placeholders to include workflow state. Create a Slack credential in the Credential Vault first.</p>
+            <p className="library-note">Use {{'{{stateKey}}'}} placeholders to include workflow state. Create a Slack credential in the Credential Vault first.</p>
           </>}
           {newNodeType === 'ai.generate' && <>
             <label>OpenAI credential
@@ -630,6 +656,13 @@ export default function WorkflowEditorPage() {
               <label>URL<input value={String(selectedNode.data.url ?? '')} onChange={(e) => updateSelectedNode({ url: e.target.value })} maxLength={2048} /></label>
               <label>Body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={20000} rows={4} /></label>
               <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'google.sheets.append' && <>
+              <label>Google service account<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Google service account</option>{credentials.filter((item) => item.provider === 'google_service_account').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Spreadsheet ID<input value={String(selectedNode.data.spreadsheetId ?? '')} onChange={(e) => updateSelectedNode({ spreadsheetId: e.target.value })} maxLength={200} /></label>
+              <label>Sheet range<input value={String(selectedNode.data.range ?? '')} onChange={(e) => updateSelectedNode({ range: e.target.value })} maxLength={120} /></label>
+              <label>Rows JSON<textarea value={String(selectedNode.data.values ?? '[]')} onChange={(e) => updateSelectedNode({ values: e.target.value })} maxLength={20000} rows={6} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'sheetsAppend')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
             </>}
             {selectedNode.data.nodeType === 'github.repository.dispatch' && <>
               <label>GitHub credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose GitHub credential</option>{credentials.filter((item) => item.provider === 'github').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

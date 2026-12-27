@@ -5,6 +5,7 @@ import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
 import { executeSandboxedCode } from '@flowforge/sandbox';
 import { sendSlackMessage, slackClientMessageId } from './integrations/slack';
 import { dispatchGitHubRepositoryEvent } from './integrations/github';
+import { appendGoogleSheetRows } from './integrations/google-sheets';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, interpolateTemplate, type WorkflowGraph, type GraphEdge } from '@flowforge/workflow-engine';
 import { performHttpRequest } from './http';
 import { replayStep } from './replay';
@@ -254,6 +255,40 @@ async function execute(job: Job<ExecutionJob>) {
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
+      } else if (nodeType === 'google.sheets.append') {
+        const credentialId = data.credentialId;
+        const spreadsheetId = data.spreadsheetId;
+        const range = data.range;
+        const valuesTemplate = data.values;
+        if (typeof credentialId !== 'string' || typeof spreadsheetId !== 'string' || typeof range !== 'string' || typeof valuesTemplate !== 'string') {
+          throw new Error(`Google Sheets node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'google_service_account',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`Google service account credential ${credentialId} was not found for this workspace.`);
+        let values: unknown[][];
+        try {
+          const parsed = JSON.parse(interpolateTemplate(valuesTemplate, state));
+          if (!Array.isArray(parsed) || parsed.some((row) => !Array.isArray(row))) throw new Error('Values must be a 2D JSON array.');
+          values = parsed as unknown[][];
+        } catch (error) {
+          throw new Error(error instanceof Error ? `Google Sheets values are invalid: ${error.message}` : 'Google Sheets values are invalid JSON.');
+        }
+        const appended = await appendGoogleSheetRows({
+          credentialJson: decryptSecret(credential.secretCiphertext),
+          spreadsheetId: interpolateTemplate(spreadsheetId, state),
+          range,
+          values,
+        });
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'sheetsAppend';
+        state[outputKey] = appended;
+        stepOutput = { outputKey, ...appended };
       } else if (nodeType === 'github.repository.dispatch') {
         const credentialId = data.credentialId;
         const owner = data.owner;
