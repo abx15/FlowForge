@@ -230,7 +230,7 @@ export class WorkflowExecutionService implements OnModuleDestroy {
    * restores its execution before queue publication; deterministic job IDs
    * make retries idempotent if the API process crashes after Redis accepts it.
    */
-  async replayDeadLetter(outboxId: string) {
+  async replayDeadLetter(outboxId: string, actorId: string) {
     const event = await this.prisma.$transaction(async (tx) => {
       const current = await tx.executionOutbox.findUnique({
         where: { id: outboxId },
@@ -252,6 +252,15 @@ export class WorkflowExecutionService implements OnModuleDestroy {
         data: { status: 'QUEUED', error: Prisma.DbNull, finishedAt: null },
       });
       if (restored.count !== 1) throw new BadRequestException('Execution state changed; replay was not applied.');
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'EXECUTION_OUTBOX_REPLAYED',
+          entityType: 'ExecutionOutbox',
+          entityId: current.id,
+          metadata: { executionId: current.executionId },
+        },
+      });
       return { id: current.id, executionId: current.executionId };
     });
     await this.dispatch(event.executionId);
