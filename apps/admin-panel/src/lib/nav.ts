@@ -23,7 +23,7 @@ export const NAV: Record<RoleSlug, NavItem[]> = {
     { href: base('superadmin'), label: 'Overview' },
     { href: `${base('superadmin')}?tab=users`, label: 'User Management' },
     { href: `${base('superadmin')}?tab=roles`, label: 'Roles & Permissions' },
-    { href: `${base('superadmin')}?tab=organizations`, label: 'Organizations' },
+    { href: `${base('superadmin')}?tab=organizations`, label: 'Personal Workspaces' },
     { href: `${base('superadmin')}?tab=workflows`, label: 'Workflows' },
     { href: `${base('superadmin')}?tab=executions`, label: 'Executions' },
     { href: `${base('superadmin')}?tab=dead-letters`, label: 'Dead-letter Queue' },
@@ -36,7 +36,7 @@ export const NAV: Record<RoleSlug, NavItem[]> = {
   'platform-admin': [
     { href: base('platform-admin'), label: 'Dashboard' },
     { href: `${base('platform-admin')}?tab=users`, label: 'User Management' },
-    { href: `${base('platform-admin')}?tab=organizations`, label: 'Organizations' },
+    { href: `${base('platform-admin')}?tab=organizations`, label: 'Personal Workspaces' },
     { href: `${base('platform-admin')}?tab=workflows`, label: 'Workflow Oversight' },
     { href: `${base('platform-admin')}?tab=executions`, label: 'Execution Monitor' },
     { href: `${base('platform-admin')}?tab=tickets`, label: 'Support Tickets' },
@@ -48,7 +48,7 @@ export const NAV: Record<RoleSlug, NavItem[]> = {
     { href: `${base('analyst')}?tab=workflows`, label: 'Workflow Analytics' },
     { href: `${base('analyst')}?tab=performance`, label: 'Performance' },
     { href: `${base('analyst')}?tab=errors`, label: 'Error Analytics' },
-    { href: `${base('analyst')}?tab=organizations`, label: 'Organization Analytics' },
+    { href: `${base('analyst')}?tab=organizations`, label: 'Workspace Analytics' },
     { href: `${base('analyst')}?tab=reports`, label: 'Custom Reports' },
   ],
   support: [
@@ -64,8 +64,8 @@ export const NAV: Record<RoleSlug, NavItem[]> = {
 };
 
 export const ROLE_TITLES: Record<RoleSlug, { title: string; subtitle: string }> = {
-  superadmin: { title: 'Platform Control Center', subtitle: 'Full platform authority — users, organizations, workflows, system and security.' },
-  'platform-admin': { title: 'Platform Operations', subtitle: 'Day-to-day administration, verification and operational governance.' },
+  superadmin: { title: 'Platform Control Center', subtitle: 'Full platform authority — individual users, personal workspaces, workflows, system and security.' },
+  'platform-admin': { title: 'Platform Operations', subtitle: 'Day-to-day individual account administration, verification and operational governance.' },
   analyst: { title: 'Business Intelligence', subtitle: 'Workflow analytics, performance monitoring and decision support.' },
   support: { title: 'Support Workspace', subtitle: 'Helpdesk operations — tickets, customers and resolutions.' },
 };
