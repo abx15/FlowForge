@@ -209,7 +209,7 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     const [items, total] = await Promise.all([
       this.prisma.executionOutbox.findMany({
         where: { status: 'DEAD' },
-        orderBy: { updatedAt: 'desc' },
+        orderBy: { createdAt: 'desc' },
         take,
         include: {
           execution: {
