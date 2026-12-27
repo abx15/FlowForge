@@ -3,7 +3,7 @@ export type EditorEdge = { source: string; target: string; sourceHandle?: string
 
 const SUPPORTED = new Set([
   'trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log',
-  'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch', 'google.sheets.append',
+  'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch', 'google.sheets.append', 'gmail.message.send',
 ]);
 const CONDITION_OPERATORS = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
@@ -37,6 +37,13 @@ export function validateEditorGraph(nodes: EditorNode[], edges: EditorEdge[]): s
       if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) errors.push(`AI node ${node.id} needs a valid model.`);
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) errors.push(`AI node ${node.id} needs a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) errors.push(`AI node ${node.id} needs an output key.`);
+    }
+    if (type === 'gmail.message.send') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`Gmail node ${node.id} needs a Gmail OAuth credential.`);
+      if (typeof data.to !== 'string' || !data.to.trim() || data.to.length > 254) errors.push(`Gmail node ${node.id} needs a recipient under 254 characters.`);
+      if (typeof data.subject !== 'string' || !data.subject.trim() || data.subject.length > 998 || /[\r\n]/.test(data.subject)) errors.push(`Gmail node ${node.id} needs a subject under 998 characters without line breaks.`);
+      if (typeof data.body !== 'string' || !data.body.trim() || data.body.length > 50000) errors.push(`Gmail node ${node.id} needs a message body under 50,000 characters.`);
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) errors.push(`Gmail node ${node.id} has an invalid output key.`);
     }
     if (type === 'google.sheets.append') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`Google Sheets node ${node.id} needs a service-account credential.`);

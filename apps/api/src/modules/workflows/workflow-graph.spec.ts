@@ -121,3 +121,38 @@ test('rejects Google Sheets node values that are not a bounded 2D array', () => 
   };
   assert.throws(() => validateWorkflowGraph(graph), /2D array/);
 });
+
+
+test('accepts a configured Gmail message node', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = {
+    nodeType: 'gmail.message.send', credentialId: 'gmail-oauth-1',
+    to: 'ops@example.com', subject: 'Workflow {{status}}', body: 'Execution {{executionId}} completed.',
+  };
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
+});
+
+test('rejects Gmail subject header injection and missing OAuth credentials', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = {
+    nodeType: 'gmail.message.send', credentialId: '', to: 'ops@example.com',
+    subject: 'Hello\\r\\nBcc: attacker@example.com', body: 'Hello',
+  };
+  assert.throws(() => validateWorkflowGraph(graph), /requires a Gmail OAuth credential/);
+});
+
+
+test('accepts a configured Gmail send node', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = { nodeType: 'gmail.message.send', credentialId: 'gmail-1', to: 'ops@example.com', subject: 'Done', body: 'Workflow complete.' };
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
+});
+
+test('rejects Gmail send nodes without OAuth credentials or with subject line breaks', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = { nodeType: 'gmail.message.send', credentialId: '', to: 'ops@example.com', subject: 'Done', body: 'Hello' };
+  assert.throws(() => validateWorkflowGraph(graph), /requires a Gmail OAuth credential/);
+  graph.nodes[1].data.credentialId = 'gmail-1';
+  graph.nodes[1].data.subject = 'Hello' + String.fromCharCode(10) + 'Bcc: attacker@example.com';
+  assert.throws(() => validateWorkflowGraph(graph), /without line breaks/);
+});

@@ -67,3 +67,12 @@ test('validates Google Sheets append node configuration and row data', () => {
   value.nodes[1].data.values = '["not-a-row"]';
   assert.ok(validateEditorGraph(value.nodes, value.edges).some((issue) => issue.includes('2D array')));
 });
+
+
+test('validates Gmail message node credential, recipient, subject, and body', () => {
+  const value = graph();
+  value.nodes[1].data = { nodeType: 'gmail.message.send', credentialId: 'gmail-oauth-1', to: 'ops@example.com', subject: 'Workflow done', body: 'Finished.' };
+  assert.deepEqual(validateEditorGraph(value.nodes, value.edges), []);
+  value.nodes[1].data.subject = 'Hello' + String.fromCharCode(10) + 'Bcc: attacker@example.com';
+  assert.ok(validateEditorGraph(value.nodes, value.edges).some((issue) => issue.includes('without line breaks')));
+});
