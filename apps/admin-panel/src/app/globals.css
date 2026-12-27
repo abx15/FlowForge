@@ -600,3 +600,9 @@ a { color: inherit; }
   .ff-content>*{animation:none}
   .ff-stat{transition:none}
 }
+
+
+/* Execution trace inspector */
+.ff-trace-list{display:grid;gap:12px;margin-top:14px}
+.ff-trace-json{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f7f3;border:1px solid #e0e9e1;border-radius:9px;padding:12px;color:#33463a;font:11px/1.55 var(--admin-mono)}
+.ff-activity{flex-wrap:wrap}

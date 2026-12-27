@@ -9,19 +9,25 @@ function setup(execution: any, canEdit = true, queueFails = false) {
   const outboxCreated: any[] = [];
   const queued: any[] = [];
   const outboxUpdates: any[] = [];
+  const audits: any[] = [];
+  const webhookLinks: any[] = [];
   const prisma: any = {
     execution: {
       findFirst: async () => execution,
       create: async ({ data }: any) => { created.push(data); return { id: 'exec-new', ...data }; },
       update: async () => ({}),
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async () => ({ count: 1 }),
     },
+    workflow: { findFirst: async () => ({ id: 'workflow-1' }) },
+    workflowVersion: { findFirst: async () => ({ id: 'published-version', version: 3 }) },
+    webhookDelivery: { updateMany: async ({ where, data }: any) => { webhookLinks.push({ where, data }); return { count: 1 }; } },
     executionOutbox: {
       create: async ({ data }: any) => { outboxCreated.push(data); return { id: 'outbox-new', ...data }; },
       findUnique: async () => ({ id: 'outbox-new', executionId: 'exec-new', status: 'PENDING', attempts: 0 }),
       updateMany: async ({ data }: any) => { outboxUpdates.push(data); return { count: 1 }; },
       findMany: async () => [],
     },
+    auditLog: { create: async ({ data }: any) => { audits.push(data); return data; } },
     $transaction: async (callback: (tx: any) => Promise<any>) => callback(prisma),
   };
   const workspaces: any = {
@@ -30,6 +36,10 @@ function setup(execution: any, canEdit = true, queueFails = false) {
   const service: any = new WorkflowExecutionService(prisma, workspaces);
   service.connection.disconnect(); // no real Redis in unit tests
   const queue: any = {
+    getWaitingCount: async () => 4,
+    getActiveCount: async () => 2,
+    getFailedCount: async () => 1,
+    getDelayedCount: async () => 3,
     getJob: async () => null,
     add: async (...args: any[]) => {
       if (queueFails) throw new Error('Redis unavailable');
@@ -38,7 +48,7 @@ function setup(execution: any, canEdit = true, queueFails = false) {
     close: async () => undefined,
   };
   service.queue = queue;
-  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma, queue };
+  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma, queue, audits, webhookLinks };
 }
 
 const failed = (extra: any = {}) => ({
@@ -101,4 +111,62 @@ test('reconciliation does not reopen events while the BullMQ job still exists', 
   const result = await service.reconcileMissingQueueJobs(10, 90_000);
   assert.deepEqual(result, { scanned: 1, recovered: 0 });
   assert.equal(outboxUpdates.length, 0);
+});
+
+
+test('dead-letter replay restores only exhausted dispatches and records the admin actor', async () => {
+  const { service, prisma, outboxUpdates, queued, audits } = setup(failed());
+  let lookup = 0;
+  prisma.executionOutbox.findUnique = async () => {
+    lookup += 1;
+    if (lookup === 1) return {
+      id: 'outbox-dead', executionId: 'exec-old', status: 'DEAD',
+      execution: { status: 'FAILED', error: { code: 'OUTBOX_DISPATCH_EXHAUSTED' } },
+    };
+    return { id: 'outbox-dead', executionId: 'exec-old', status: 'PENDING', attempts: 0 };
+  };
+  const result = await service.replayDeadLetter('outbox-dead', 'admin-1');
+  assert.deepEqual(result, { success: true, outboxId: 'outbox-dead', executionId: 'exec-old', status: 'QUEUED' });
+  assert.equal(outboxUpdates[0].status, 'PENDING');
+  assert.equal(queued[0][2].jobId, 'exec-old');
+  assert.equal(audits[0].actorId, 'admin-1');
+  assert.equal(audits[0].action, 'EXECUTION_OUTBOX_REPLAYED');
+});
+
+
+test('published webhook execution and outbox are linked to the delivery in the same transaction', async () => {
+  const { service, created, outboxCreated, queued, webhookLinks } = setup(failed());
+  const result = await service.enqueuePublishedWorkflow('workflow-1', { payload: { id: 'order-1' } }, 'delivery-1');
+  assert.equal(result.executionId, 'exec-new');
+  assert.deepEqual(created[0], { workflowVersionId: 'published-version', input: { payload: { id: 'order-1' } } });
+  assert.deepEqual(outboxCreated[0], { executionId: 'exec-new' });
+  assert.deepEqual(webhookLinks[0], {
+    where: { id: 'delivery-1', executionId: null, status: 'PROCESSING' },
+    data: { executionId: 'exec-new' },
+  });
+  assert.equal(queued[0][2].jobId, 'exec-new');
+});
+
+
+test('queue health reports Redis, worker heartbeat, and BullMQ queue counts', async () => {
+  const { service } = setup(failed());
+  (service as any).connection = {
+    ping: async () => 'PONG',
+    get: async () => String(Date.now()),
+  };
+  const health = await service.getQueueHealth();
+  assert.equal(health.redis, 'ok');
+  assert.equal(health.worker, 'ok');
+  assert.deepEqual(health.counts, { waiting: 4, active: 2, failed: 1, delayed: 3 });
+});
+
+test('queue health marks an expired worker heartbeat as stale', async () => {
+  const { service } = setup(failed());
+  (service as any).connection = {
+    ping: async () => 'PONG',
+    get: async () => String(Date.now() - 120_000),
+  };
+  const health = await service.getQueueHealth();
+  assert.equal(health.redis, 'ok');
+  assert.equal(health.worker, 'stale');
 });

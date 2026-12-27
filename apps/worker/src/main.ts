@@ -3,6 +3,10 @@ import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma, PrismaClient, decryptSecret } from '@flowforge/database';
 import { executeSandboxedCode } from '@flowforge/sandbox';
+import { sendSlackMessage, slackClientMessageId } from './integrations/slack';
+import { dispatchGitHubRepositoryEvent } from './integrations/github';
+import { appendGoogleSheetRows } from './integrations/google-sheets';
+import { sendGmailMessage } from './integrations/gmail';
 import { orderGraph, evaluateCondition, isConditionEdgeEnabled, interpolateTemplate, type WorkflowGraph, type GraphEdge } from '@flowforge/workflow-engine';
 import { performHttpRequest } from './http';
 import { replayStep } from './replay';
@@ -252,6 +256,128 @@ async function execute(job: Job<ExecutionJob>) {
         });
         state[outputKey] = generatedText;
         stepOutput = { outputKey, model, text: generatedText, usage: { inputTokens, outputTokens, totalTokens } };
+      } else if (nodeType === 'gmail.message.send') {
+        const credentialId = data.credentialId;
+        const to = data.to;
+        const subject = data.subject;
+        const body = data.body;
+        if (typeof credentialId !== 'string' || typeof to !== 'string' || typeof subject !== 'string' || typeof body !== 'string') {
+          throw new Error(`Gmail node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'gmail_oauth',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`Gmail OAuth credential ${credentialId} was not found for this workspace.`);
+        const sent = await sendGmailMessage({
+          credentialJson: decryptSecret(credential.secretCiphertext),
+          to: interpolateTemplate(to, state),
+          subject: interpolateTemplate(subject, state),
+          body: interpolateTemplate(body, state),
+        });
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'gmailMessage';
+        state[outputKey] = sent;
+        stepOutput = { outputKey, ...sent };
+      } else if (nodeType === 'google.sheets.append') {
+        const credentialId = data.credentialId;
+        const spreadsheetId = data.spreadsheetId;
+        const range = data.range;
+        const valuesTemplate = data.values;
+        if (typeof credentialId !== 'string' || typeof spreadsheetId !== 'string' || typeof range !== 'string' || typeof valuesTemplate !== 'string') {
+          throw new Error(`Google Sheets node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'google_service_account',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`Google service account credential ${credentialId} was not found for this workspace.`);
+        let values: unknown[][];
+        try {
+          const parsed = JSON.parse(interpolateTemplate(valuesTemplate, state));
+          if (!Array.isArray(parsed) || parsed.some((row) => !Array.isArray(row))) throw new Error('Values must be a 2D JSON array.');
+          values = parsed as unknown[][];
+        } catch (error) {
+          throw new Error(error instanceof Error ? `Google Sheets values are invalid: ${error.message}` : 'Google Sheets values are invalid JSON.');
+        }
+        const appended = await appendGoogleSheetRows({
+          credentialJson: decryptSecret(credential.secretCiphertext),
+          spreadsheetId: interpolateTemplate(spreadsheetId, state),
+          range,
+          values,
+        });
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'sheetsAppend';
+        state[outputKey] = appended;
+        stepOutput = { outputKey, ...appended };
+      } else if (nodeType === 'github.repository.dispatch') {
+        const credentialId = data.credentialId;
+        const owner = data.owner;
+        const repository = data.repository;
+        const eventType = data.eventType;
+        if (typeof credentialId !== 'string' || typeof owner !== 'string' || typeof repository !== 'string' || typeof eventType !== 'string') {
+          throw new Error(`GitHub dispatch node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'github',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`GitHub credential ${credentialId} was not found for this workspace or is not a GitHub credential.`);
+        const payloadTemplate = typeof data.payload === 'string' ? interpolateTemplate(data.payload, state) : '{}';
+        let clientPayload: Record<string, unknown>;
+        try {
+          const parsed = JSON.parse(payloadTemplate);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Payload must be a JSON object.');
+          clientPayload = parsed as Record<string, unknown>;
+        } catch (error) {
+          throw new Error(error instanceof Error ? `GitHub dispatch payload is invalid JSON: ${error.message}` : 'GitHub dispatch payload is invalid JSON.');
+        }
+        clientPayload._flowforge = { executionId: execution.id, nodeId: node.id };
+        const dispatched = await dispatchGitHubRepositoryEvent({
+          token: decryptSecret(credential.secretCiphertext),
+          owner: interpolateTemplate(owner, state),
+          repository: interpolateTemplate(repository, state),
+          eventType,
+          clientPayload,
+        });
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'githubDispatch';
+        state[outputKey] = dispatched;
+        stepOutput = { outputKey, ...dispatched };
+      } else if (nodeType === 'slack.message.send') {
+        const credentialId = data.credentialId;
+        const channelTemplate = data.channel;
+        const textTemplate = data.text;
+        const outputKey = typeof data.outputKey === 'string' && data.outputKey.trim() ? data.outputKey.trim() : 'slackMessage';
+        if (typeof credentialId !== 'string' || typeof channelTemplate !== 'string' || typeof textTemplate !== 'string') {
+          throw new Error(`Slack node ${node.id} has incomplete configuration.`);
+        }
+        const credential = await prisma.workspaceCredential.findFirst({
+          where: {
+            id: credentialId,
+            workspaceId: execution.workflowVersion.workflow.workspaceId,
+            provider: 'slack',
+          },
+          select: { secretCiphertext: true },
+        });
+        if (!credential) throw new Error(`Slack credential ${credentialId} was not found for this workspace or is not a Slack credential.`);
+        const sent = await sendSlackMessage({
+          token: decryptSecret(credential.secretCiphertext),
+          channel: interpolateTemplate(channelTemplate, state),
+          text: interpolateTemplate(textTemplate, state),
+          clientMsgId: slackClientMessageId(execution.id, node.id),
+        });
+        state[outputKey] = sent;
+        stepOutput = { outputKey, channel: sent.channel, timestamp: sent.timestamp, messageId: sent.messageId };
       } else if (nodeType === 'code.run') {
         const code = data.code;
         if (typeof code !== 'string' || !code.trim()) throw new Error(`Code node ${node.id} requires non-empty code.`);
@@ -336,6 +462,18 @@ async function execute(job: Job<ExecutionJob>) {
   }
 }
 
+const WORKER_HEARTBEAT_KEY = 'flowforge:worker:heartbeat';
+async function publishWorkerHeartbeat() {
+  try {
+    await connection.set(WORKER_HEARTBEAT_KEY, String(Date.now()), 'EX', 60);
+  } catch (error) {
+    console.error('Unable to publish worker heartbeat', error);
+  }
+}
+void publishWorkerHeartbeat();
+const heartbeatTimer = setInterval(() => void publishWorkerHeartbeat(), 15_000);
+heartbeatTimer.unref?.();
+
 const worker = new Worker('workflow-executions', execute, {
   connection,
   concurrency,
@@ -368,6 +506,7 @@ worker.on('stalled', (jobId) => console.warn('Execution job stalled; BullMQ will
 worker.on('error', (error) => console.error('FlowForge worker runtime error', error));
 
 async function shutdown() {
+  clearInterval(heartbeatTimer);
   healthServer.close();
   await worker.close();
   await connection.quit();

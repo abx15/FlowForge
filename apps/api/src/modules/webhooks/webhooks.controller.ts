@@ -35,6 +35,18 @@ export class WorkflowWebhooksController {
     return this.webhooks.disable(req.user.sub, workspaceId, workflowId, endpointId);
   }
 
+  @Post(':endpointId/deliveries/:deliveryId/retry')
+  retryDelivery(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-workspace-id') workspaceId: string | undefined,
+    @Param('workflowId') workflowId: string,
+    @Param('endpointId') endpointId: string,
+    @Param('deliveryId') deliveryId: string,
+  ) {
+    if (!workspaceId) throw new BadRequestException('X-Workspace-Id header is required.');
+    return this.webhooks.retryFailedDelivery(req.user.sub, workspaceId, workflowId, endpointId, deliveryId);
+  }
+
   @Get(':endpointId/deliveries')
   deliveries(@Req() req: AuthenticatedRequest, @Headers('x-workspace-id') workspaceId: string | undefined, @Param('workflowId') workflowId: string, @Param('endpointId') endpointId: string) {
     if (!workspaceId) throw new BadRequestException('X-Workspace-Id header is required.');

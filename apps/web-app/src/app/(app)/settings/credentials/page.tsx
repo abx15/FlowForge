@@ -95,8 +95,12 @@ export default function CredentialsPage() {
             <form className="credential-form" onSubmit={submit}>
               <h2>{editing ? 'Rotate credential' : 'Add credential'}</h2>
               <label>Name<input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required placeholder="Production OpenAI" /></label>
-              <label>Provider<select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic</option><option value="custom">Custom</option></select></label>
-              <label>Secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} minLength={editing ? 0 : 8} maxLength={10000} required={!editing} autoComplete="new-password" placeholder={editing ? 'Leave blank to keep existing secret' : 'Paste API key or secret'} /></label>
+              <label>Provider<select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic</option><option value="slack">Slack Bot Token</option><option value="github">GitHub Fine-grained Token</option><option value="google_service_account">Google Service Account JSON</option><option value="gmail_oauth">Gmail OAuth JSON</option><option value="custom">Custom</option></select></label>
+              {['google_service_account', 'gmail_oauth'].includes(provider) ? (
+                <label>{provider === 'gmail_oauth' ? 'Gmail OAuth JSON' : 'Service account JSON'}<textarea value={secret} onChange={(e) => setSecret(e.target.value)} maxLength={10000} required={!editing} rows={8} placeholder={editing ? 'Paste replacement service-account JSON, or leave blank to keep current secret' : 'Paste the complete Google service-account JSON key'} /></label>
+              ) : (
+                <label>Secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} minLength={editing ? 0 : 8} maxLength={10000} required={!editing} autoComplete="new-password" placeholder={editing ? 'Leave blank to keep existing secret' : 'Paste API key or secret'} /></label>
+              )}
               <div className="credential-actions"><button disabled={busy}>{busy ? 'Saving…' : editing ? 'Update credential' : 'Save credential'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setName(''); setSecret(''); }}>Cancel</button>}</div>
             </form>
             <h2 className="execution-section-title">Stored credentials</h2>
