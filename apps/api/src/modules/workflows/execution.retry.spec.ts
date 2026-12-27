@@ -9,12 +9,13 @@ function setup(execution: any, canEdit = true, queueFails = false) {
   const outboxCreated: any[] = [];
   const queued: any[] = [];
   const outboxUpdates: any[] = [];
+  const audits: any[] = [];
   const prisma: any = {
     execution: {
       findFirst: async () => execution,
       create: async ({ data }: any) => { created.push(data); return { id: 'exec-new', ...data }; },
       update: async () => ({}),
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async () => ({ count: 1 }),
     },
     executionOutbox: {
       create: async ({ data }: any) => { outboxCreated.push(data); return { id: 'outbox-new', ...data }; },
@@ -22,6 +23,7 @@ function setup(execution: any, canEdit = true, queueFails = false) {
       updateMany: async ({ data }: any) => { outboxUpdates.push(data); return { count: 1 }; },
       findMany: async () => [],
     },
+    auditLog: { create: async ({ data }: any) => { audits.push(data); return data; } },
     $transaction: async (callback: (tx: any) => Promise<any>) => callback(prisma),
   };
   const workspaces: any = {
@@ -38,7 +40,7 @@ function setup(execution: any, canEdit = true, queueFails = false) {
     close: async () => undefined,
   };
   service.queue = queue;
-  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma, queue };
+  return { service: service as WorkflowExecutionService, created, outboxCreated, queued, outboxUpdates, prisma, queue, audits };
 }
 
 const failed = (extra: any = {}) => ({
@@ -101,4 +103,24 @@ test('reconciliation does not reopen events while the BullMQ job still exists', 
   const result = await service.reconcileMissingQueueJobs(10, 90_000);
   assert.deepEqual(result, { scanned: 1, recovered: 0 });
   assert.equal(outboxUpdates.length, 0);
+});
+
+
+test('dead-letter replay restores only exhausted dispatches and records the admin actor', async () => {
+  const { service, prisma, outboxUpdates, queued, audits } = setup(failed());
+  let lookup = 0;
+  prisma.executionOutbox.findUnique = async () => {
+    lookup += 1;
+    if (lookup === 1) return {
+      id: 'outbox-dead', executionId: 'exec-old', status: 'DEAD',
+      execution: { status: 'FAILED', error: { code: 'OUTBOX_DISPATCH_EXHAUSTED' } },
+    };
+    return { id: 'outbox-dead', executionId: 'exec-old', status: 'PENDING', attempts: 0 };
+  };
+  const result = await service.replayDeadLetter('outbox-dead', 'admin-1');
+  assert.deepEqual(result, { success: true, outboxId: 'outbox-dead', executionId: 'exec-old', status: 'QUEUED' });
+  assert.equal(outboxUpdates[0].status, 'PENDING');
+  assert.equal(queued[0][2].jobId, 'exec-old');
+  assert.equal(audits[0].actorId, 'admin-1');
+  assert.equal(audits[0].action, 'EXECUTION_OUTBOX_REPLAYED');
 });
