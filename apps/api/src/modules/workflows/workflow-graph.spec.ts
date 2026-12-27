@@ -83,3 +83,22 @@ test('rejects Slack nodes without a workspace credential or message text', () =>
   graph.nodes[1].data = { nodeType: 'slack.message.send', credentialId: '', channel: '#general', text: '' };
   assert.throws(() => validateWorkflowGraph(graph), /requires a Slack credential/);
 });
+
+
+test('accepts a configured GitHub repository dispatch node', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = {
+    nodeType: 'github.repository.dispatch', credentialId: 'github-cred',
+    owner: 'flowforge', repository: 'automation', eventType: 'workflow.completed', payload: '{"ok":true}',
+  };
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
+});
+
+test('rejects GitHub dispatch nodes with invalid owner or event type', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = {
+    nodeType: 'github.repository.dispatch', credentialId: 'github-cred',
+    owner: 'bad owner', repository: 'automation', eventType: 'not valid',
+  };
+  assert.throws(() => validateWorkflowGraph(graph), /invalid owner/);
+});

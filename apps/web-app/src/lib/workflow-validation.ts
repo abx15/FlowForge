@@ -3,7 +3,7 @@ export type EditorEdge = { source: string; target: string; sourceHandle?: string
 
 const SUPPORTED = new Set([
   'trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log',
-  'ai.generate', 'code.run', 'http.request', 'slack.message.send',
+  'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch',
 ]);
 const CONDITION_OPERATORS = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
@@ -37,6 +37,14 @@ export function validateEditorGraph(nodes: EditorNode[], edges: EditorEdge[]): s
       if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) errors.push(`AI node ${node.id} needs a valid model.`);
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) errors.push(`AI node ${node.id} needs a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) errors.push(`AI node ${node.id} needs an output key.`);
+    }
+    if (type === 'github.repository.dispatch') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`GitHub dispatch node ${node.id} needs a GitHub credential.`);
+      if (typeof data.owner !== 'string' || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(data.owner)) errors.push(`GitHub dispatch node ${node.id} needs a valid owner.`);
+      if (typeof data.repository !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(data.repository)) errors.push(`GitHub dispatch node ${node.id} needs a valid repository name.`);
+      if (typeof data.eventType !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(data.eventType)) errors.push(`GitHub dispatch node ${node.id} needs a valid event type.`);
+      if (data.payload !== undefined && (typeof data.payload !== 'string' || data.payload.length > 20000)) errors.push(`GitHub dispatch node ${node.id} payload must be JSON text under 20,000 characters.`);
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) errors.push(`GitHub dispatch node ${node.id} has an invalid output key.`);
     }
     if (type === 'slack.message.send') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`Slack node ${node.id} needs a Slack credential.`);
