@@ -112,7 +112,7 @@ export class WebhooksService {
       where: { id: deliveryId },
       select: {
         id: true, status: true, executionId: true, attempts: true, payload: true,
-        endpoint: { select: { workflowId: true } },
+        endpoint: { select: { id: true, workflowId: true } },
       },
     });
     if (!delivery || delivery.status !== 'PROCESSING') {
@@ -127,7 +127,7 @@ export class WebhooksService {
         const queued = await this.executions.enqueuePublishedWorkflow(
           delivery.endpoint.workflowId,
           {
-            trigger: { type: 'webhook', endpointId: delivery.id, deliveryId: delivery.id },
+            trigger: { type: 'webhook', endpointId: delivery.endpoint.id, deliveryId: delivery.id },
             payload: delivery.payload as Record<string, unknown>,
           },
           delivery.id,
