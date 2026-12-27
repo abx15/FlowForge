@@ -21,10 +21,17 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     this.queue = new Queue('workflow-executions', { connection: this.connection });
   }
 
-  private async createExecution(data: { workflowVersionId: string; input: Prisma.InputJsonValue }) {
+  private async createExecution(data: { workflowVersionId: string; input: Prisma.InputJsonValue }, webhookDeliveryId?: string) {
     return this.prisma.$transaction(async (tx) => {
       const execution = await tx.execution.create({ data });
       await tx.executionOutbox.create({ data: { executionId: execution.id } });
+      if (webhookDeliveryId) {
+        const linked = await tx.webhookDelivery.updateMany({
+          where: { id: webhookDeliveryId, executionId: null, status: 'PROCESSING' },
+          data: { executionId: execution.id },
+        });
+        if (linked.count !== 1) throw new BadRequestException('Webhook delivery is no longer available for dispatch.');
+      }
       return execution;
     });
   }
@@ -68,7 +75,7 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     return { executionId: execution.id, status: 'QUEUED', retryOf: original.id };
   }
 
-  async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>) {
+  async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>, webhookDeliveryId?: string) {
     const workflow = await this.prisma.workflow.findFirst({
       where: { id: workflowId, status: 'ACTIVE' },
       select: { id: true },
@@ -83,7 +90,7 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     const execution = await this.createExecution({
       workflowVersionId: version.id,
       input: input as Prisma.InputJsonValue,
-    });
+    }, webhookDeliveryId);
     await this.dispatch(execution.id);
     return { executionId: execution.id, workflowVersionId: version.id, version: version.version };
   }
@@ -189,6 +196,39 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     return { scanned: events.length, recovered };
   }
 
+  async getQueueHealth() {
+    try {
+      const [redis, waiting, active, failed, delayed, heartbeat] = await Promise.all([
+        this.connection.ping(),
+        this.queue.getWaitingCount(),
+        this.queue.getActiveCount(),
+        this.queue.getFailedCount(),
+        this.queue.getDelayedCount(),
+        this.connection.get('flowforge:worker:heartbeat'),
+      ]);
+      const heartbeatAt = heartbeat ? Number(heartbeat) : 0;
+      const worker = heartbeatAt > 0 && Date.now() - heartbeatAt < 60_000 ? 'ok' : 'stale';
+      return {
+        redis: redis === 'PONG' ? 'ok' : 'degraded',
+        worker,
+        workerHeartbeatAt: heartbeatAt ? new Date(heartbeatAt).toISOString() : null,
+        counts: { waiting, active, failed, delayed },
+      };
+    } catch {
+      return {
+        redis: 'unavailable',
+        worker: 'unknown',
+        workerHeartbeatAt: null,
+        counts: null,
+      };
+    }
+  }
+
+  /** Re-attempts the durable outbox event for a webhook delivery already linked to an execution. */
+  async dispatchExistingExecution(executionId: string) {
+    await this.dispatch(executionId);
+  }
+
   /** Called by the API scheduler; safe to run on multiple API replicas. */
   async dispatchPendingOutbox(limit = OUTBOX_BATCH_SIZE) {
     const events = await this.prisma.executionOutbox.findMany({
@@ -202,6 +242,69 @@ export class WorkflowExecutionService implements OnModuleDestroy {
       if (await this.publishOutboxEvent(event)) published += 1;
     }
     return { scanned: events.length, published };
+  }
+
+  async listDeadLetterOutbox(limit = 25) {
+    const take = Math.min(Math.max(Math.floor(limit ?? 25), 1), 100);
+    const [items, total] = await Promise.all([
+      this.prisma.executionOutbox.findMany({
+        where: { status: 'DEAD' },
+        orderBy: { createdAt: 'desc' },
+        take,
+        include: {
+          execution: {
+            select: {
+              id: true, status: true, error: true, createdAt: true, finishedAt: true,
+              workflowVersion: { select: { version: true, workflow: { select: { id: true, name: true, workspace: { select: { id: true, name: true } } } } } },
+            },
+          },
+        },
+      }),
+      this.prisma.executionOutbox.count({ where: { status: 'DEAD' } }),
+    ]);
+    return { items, total, limit: take };
+  }
+
+  /**
+   * Explicit SUPERADMIN recovery. The DB transaction claims the DEAD row and
+   * restores its execution before queue publication; deterministic job IDs
+   * make retries idempotent if the API process crashes after Redis accepts it.
+   */
+  async replayDeadLetter(outboxId: string, actorId: string) {
+    const event = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.executionOutbox.findUnique({
+        where: { id: outboxId },
+        select: { id: true, executionId: true, status: true, execution: { select: { status: true, error: true } } },
+      });
+      if (!current) throw new NotFoundException('Dead-letter event not found.');
+      if (current.status !== 'DEAD') throw new BadRequestException('Only DEAD outbox events can be replayed.');
+      const executionError = current.execution.error as { code?: string } | null;
+      if (current.execution.status !== 'FAILED' || executionError?.code !== 'OUTBOX_DISPATCH_EXHAUSTED') {
+        throw new BadRequestException('Execution is not eligible for dead-letter replay.');
+      }
+      const claimed = await tx.executionOutbox.updateMany({
+        where: { id: outboxId, status: 'DEAD' },
+        data: { status: 'PENDING', attempts: 0, availableAt: new Date(), lastError: null, publishedAt: null },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('Dead-letter event was already changed.');
+      const restored = await tx.execution.updateMany({
+        where: { id: current.executionId, status: 'FAILED' },
+        data: { status: 'QUEUED', error: Prisma.DbNull, finishedAt: null },
+      });
+      if (restored.count !== 1) throw new BadRequestException('Execution state changed; replay was not applied.');
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'EXECUTION_OUTBOX_REPLAYED',
+          entityType: 'ExecutionOutbox',
+          entityId: current.id,
+          metadata: { executionId: current.executionId },
+        },
+      });
+      return { id: current.id, executionId: current.executionId };
+    });
+    await this.dispatch(event.executionId);
+    return { success: true, outboxId: event.id, executionId: event.executionId, status: 'QUEUED' };
   }
 
   async cancel(userId: string, workspaceId: string, executionId: string) {

@@ -7,6 +7,13 @@ import { PlatformRoles } from '../auth/platform-roles.decorator';
 import { PlatformPermissionGuard } from '../auth/platform-permission.guard';
 import { PlatformPermissions } from '../auth/platform-permissions.decorator';
 import { PlatformAdminService, type Actor } from './platform-admin.service';
+import { WorkflowExecutionService } from '../workflows/execution.service';
+
+class CreatePlanGrantDto {
+  @IsIn(['FREE', 'PRO', 'PREMIUM']) tier!: 'FREE' | 'PRO' | 'PREMIUM';
+  @IsString() @MinLength(3) @MaxLength(500) reason!: string;
+  @IsOptional() @IsString() @MaxLength(40) expiresAt?: string;
+}
 
 class UpdatePlatformRoleDto {
   @IsString() @IsIn(['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'])
@@ -101,7 +108,7 @@ const actorOf = (req: AuthenticatedRequest): Actor => ({ sub: req.user.sub, plat
 @UseGuards(AccessTokenGuard, PlatformRoleGuard, PlatformPermissionGuard)
 @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT')
 export class PlatformAdminController {
-  constructor(private readonly admin: PlatformAdminService) {}
+  constructor(private readonly admin: PlatformAdminService, private readonly executionsService: WorkflowExecutionService) {}
 
   // ------------------------------------------------------------- SUPERADMIN
 
@@ -134,6 +141,25 @@ export class PlatformAdminController {
     return this.admin.updateUserRole(actorOf(req), id, body.role);
   }
 
+  @Get('users/:id/plan-grants')
+  @PlatformPermissions('plans:manage')
+  @PlatformRoles('SUPERADMIN')
+  userPlanGrants(@Param('id') id: string) { return this.admin.listUserPlanGrants(id); }
+
+  @Post('users/:id/plan-grants')
+  @PlatformPermissions('plans:manage')
+  @PlatformRoles('SUPERADMIN')
+  createUserPlanGrant(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: CreatePlanGrantDto) {
+    return this.admin.createUserPlanGrant(actorOf(req), id, body);
+  }
+
+  @Post('users/:id/plan-grants/:grantId/revoke')
+  @PlatformPermissions('plans:manage')
+  @PlatformRoles('SUPERADMIN')
+  revokeUserPlanGrant(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Param('grantId') grantId: string) {
+    return this.admin.revokeUserPlanGrant(actorOf(req), id, grantId);
+  }
+
   @Patch('users/:id/suspension')
   @PlatformPermissions('users:suspend')
   @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN')
@@ -160,6 +186,21 @@ export class PlatformAdminController {
   @PlatformPermissions('workflows:read')
   @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST')
   workflows(@Query() q: ListWorkflowsDto) { return this.admin.listWorkflows(q); }
+
+  @Get('executions/:id/trace')
+  @PlatformPermissions('executions:read')
+  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST')
+  executionTrace(@Param('id') id: string) { return this.admin.getExecutionTrace(id); }
+
+  @Get('executions/dead-letter')
+  @PlatformPermissions('executions:dead-letter')
+  @PlatformRoles('SUPERADMIN')
+  deadLetterExecutions(@Query() q: PageDto) { return this.executionsService.listDeadLetterOutbox(q.pageSize); }
+
+  @Post('executions/dead-letter/:id/replay')
+  @PlatformPermissions('executions:dead-letter')
+  @PlatformRoles('SUPERADMIN')
+  replayDeadLetter(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.executionsService.replayDeadLetter(id, req.user.sub); }
 
   @Get('executions')
   @PlatformPermissions('executions:read')

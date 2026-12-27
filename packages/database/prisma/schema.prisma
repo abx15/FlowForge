@@ -41,6 +41,8 @@ model User {
   ticketMessages      TicketMessage[]
   auditLogs           AuditLog[]          @relation("AuditActor")
   announcements       Announcement[]      @relation("AnnouncementAuthor")
+  grantsReceived      PlanGrant[]          @relation("GrantedUser")
+  grantsIssued        PlanGrant[]          @relation("GrantIssuer")
 }
 
 model RefreshSession {
@@ -306,6 +308,9 @@ model WebhookDelivery {
   payload        Json
   executionId    String?               @unique
   error          Json?
+  attempts       Int                   @default(0)
+  processingAt   DateTime?
+  lastError      String?
   receivedAt     DateTime              @default(now())
   endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
   @@unique([endpointId, idempotencyKey])
@@ -314,6 +319,7 @@ model WebhookDelivery {
 
 enum WebhookDeliveryStatus {
   RECEIVED
+  PROCESSING
   DISPATCHED
   FAILED
 }
@@ -386,6 +392,8 @@ model TicketMessage {
 }
 
 enum AuditAction {
+  PLAN_GRANT_CREATED
+  PLAN_GRANT_REVOKED
   USER_ROLE_CHANGED
   USER_SUSPENDED
   USER_REINSTATED
@@ -417,6 +425,7 @@ enum AuditAction {
   ANNOUNCEMENT_CREATED
   ANNOUNCEMENT_UPDATED
   ANNOUNCEMENT_DELETED
+  EXECUTION_OUTBOX_REPLAYED
 }
 
 model AuditLog {
@@ -474,4 +483,30 @@ model ExecutionOutbox {
   publishedAt DateTime?
   execution   Execution             @relation(fields: [executionId], references: [id], onDelete: Cascade)
   @@index([status, availableAt, createdAt])
+}
+
+
+enum PlanTier {
+  FREE
+  PRO
+  PREMIUM
+}
+
+model PlanGrant {
+  id          String    @id @default(cuid())
+  userId      String
+  grantedById String
+  tier        PlanTier
+  reason      String
+  startsAt    DateTime  @default(now())
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  limits      Json?
+  features    Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation("GrantedUser", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy   User      @relation("GrantIssuer", fields: [grantedById], references: [id])
+  @@index([userId, startsAt, expiresAt, revokedAt])
+  @@index([grantedById, createdAt])
 }

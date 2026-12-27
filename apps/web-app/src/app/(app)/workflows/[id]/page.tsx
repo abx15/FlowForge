@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ReactFlow, addEdge, Background, Controls, Handle, MiniMap, Position,
@@ -8,6 +8,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkspace } from '../../../../lib/workspace-context';
+import { validateEditorGraph } from '../../../../lib/workflow-validation';
 
 type FlowNodeData = {
   label: string;
@@ -24,11 +25,23 @@ type FlowNodeData = {
   url?: string;
   method?: string;
   body?: string;
+  channel?: string;
+  text?: string;
+  owner?: string;
+  repository?: string;
+  eventType?: string;
+  payload?: string;
+  spreadsheetId?: string;
+  range?: string;
+  values?: string;
+  to?: string;
+  subject?: string;
+  body?: string;
 };
 type WorkflowSchedule = { id: string; name?: string | null; cronExpression: string; timezone: string; enabled: boolean; nextRunAt: string; lastRunAt?: string | null; _count?: { runs: number } };
 type ScheduleRun = { id: string; scheduledFor: string; status: string; executionId?: string | null; error?: unknown };
 type WebhookEndpoint = { id: string; name: string; enabled: boolean; lastReceivedAt?: string | null; createdAt: string; _count?: { deliveries: number } };
-type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; receivedAt: string };
+type WebhookDelivery = { id: string; idempotencyKey: string; status: string; executionId?: string | null; error?: { message?: string } | null; attempts: number; lastError?: string | null; receivedAt: string };
 type CredentialOption = { id: string; name: string; provider: string };
 type SavedWorkflow = {
   message?: string;
@@ -99,6 +112,18 @@ export default function WorkflowEditorPage() {
   const [newModel, setNewModel] = useState('gpt-4o-mini');
   const [newPrompt, setNewPrompt] = useState('Summarize this information: {{payload}}');
   const [newOutputKey, setNewOutputKey] = useState('aiResult');
+  const [newSlackChannel, setNewSlackChannel] = useState('general');
+  const [newSlackText, setNewSlackText] = useState('Workflow completed: {{payload}}');
+  const [newGithubOwner, setNewGithubOwner] = useState('');
+  const [newGithubRepository, setNewGithubRepository] = useState('');
+  const [newGithubEventType, setNewGithubEventType] = useState('flowforge.workflow.completed');
+  const [newGithubPayload, setNewGithubPayload] = useState('{\n  "status": "completed"\n}');
+  const [newSheetSpreadsheetId, setNewSheetSpreadsheetId] = useState('');
+  const [newSheetRange, setNewSheetRange] = useState('Sheet1!A1');
+  const [newSheetValues, setNewSheetValues] = useState('[["{{orderId}}", "{{status}}"]]');
+  const [newGmailTo, setNewGmailTo] = useState('{{email}}');
+  const [newGmailSubject, setNewGmailSubject] = useState('FlowForge workflow completed');
+  const [newGmailBody, setNewGmailBody] = useState('Hello, your workflow completed successfully.');
   const [error, setError] = useState('');
   const [staleConflict, setStaleConflict] = useState(false);
 
@@ -112,7 +137,7 @@ export default function WorkflowEditorPage() {
         const credentialsResponse = await fetch('/api/proxy/credentials', { headers: { 'x-workspace-id': firstWorkspace.id } });
         if (credentialsResponse.ok) {
           const credentialItems: CredentialOption[] = await credentialsResponse.json();
-          setCredentials(credentialItems.filter((item) => item.provider === 'openai'));
+          setCredentials(credentialItems.filter((item) => ['openai', 'slack', 'github', 'google_service_account', 'gmail_oauth'].includes(item.provider)));
           if (credentialItems.some((item) => item.provider === 'openai')) setNewCredentialId(credentialItems.find((item) => item.provider === 'openai')!.id);
         }
         const response = await fetch('/api/proxy/workflows/' + params.id, { headers: { 'x-workspace-id': firstWorkspace.id } });
@@ -138,6 +163,37 @@ export default function WorkflowEditorPage() {
     onEdgesChange(changes);
     setDirty(true);
   }, [onEdgesChange]);
+  const validationErrors = useMemo(
+    () => validateEditorGraph(
+      nodes.map((node) => ({ id: node.id, type: node.type, data: node.data as unknown as Record<string, unknown> })),
+      edges.map((edge) => ({ source: edge.source, target: edge.target, sourceHandle: edge.sourceHandle })),
+    ),
+    [nodes, edges],
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warnBeforeLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeave);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeave);
+  }, [dirty]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (dirty && !saving) void save();
+      } else if (event.key === 'Escape' && selectedNodeId) {
+        setSelectedNodeId(null);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [dirty, saving, selectedNodeId]);
+
   const selectedNode = nodes.find((node) => node.id === selectedNodeId);
   const updateSelectedNode = (patch: Partial<FlowNodeData>) => {
     if (!selectedNodeId) return;
@@ -167,6 +223,34 @@ export default function WorkflowEditorPage() {
       data.code = 'return { ok: true };';
       data.outputKey = 'codeResult';
     }
+    if (newNodeType === 'gmail.message.send') {
+      data.credentialId = newCredentialId;
+      data.to = newGmailTo.trim();
+      data.subject = newGmailSubject.trim();
+      data.body = newGmailBody;
+      data.outputKey = 'gmailMessage';
+    }
+    if (newNodeType === 'google.sheets.append') {
+      data.credentialId = newCredentialId;
+      data.spreadsheetId = newSheetSpreadsheetId.trim();
+      data.range = newSheetRange.trim();
+      data.values = newSheetValues;
+      data.outputKey = 'sheetsAppend';
+    }
+    if (newNodeType === 'github.repository.dispatch') {
+      data.credentialId = newCredentialId;
+      data.owner = newGithubOwner.trim();
+      data.repository = newGithubRepository.trim();
+      data.eventType = newGithubEventType.trim();
+      data.payload = newGithubPayload;
+      data.outputKey = 'githubDispatch';
+    }
+    if (newNodeType === 'slack.message.send') {
+      data.credentialId = newCredentialId;
+      data.channel = newSlackChannel.trim();
+      data.text = newSlackText;
+      data.outputKey = 'slackMessage';
+    }
     if (newNodeType === 'http.request') {
       data.url = 'https://api.github.com/zen';
       data.method = 'GET';
@@ -184,6 +268,7 @@ export default function WorkflowEditorPage() {
 
   async function save() {
     if (!workflow || !workspaceId) return;
+    if (validationErrors.length) { setError(`Fix workflow validation errors first: ${validationErrors[0]}`); return; }
     setSaving(true); setMessage(''); setError('');
     try {
       const response = await fetch('/api/proxy/workflows/' + workflow.id, {
@@ -229,6 +314,7 @@ export default function WorkflowEditorPage() {
 
   async function publish() {
     if (!workflow || !workspaceId) return;
+    if (validationErrors.length) { setError(`Fix workflow validation errors first: ${validationErrors[0]}`); return; }
     if (dirty) { setError('Save your draft before publishing.'); return; }
     setPublishing(true); setMessage(''); setError('');
     try {
@@ -414,6 +500,23 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  async function retryWebhookDelivery(deliveryId: string) {
+    if (!workflow || !workspaceId || !selectedWebhookId) return;
+    if (!window.confirm('Retry this failed webhook delivery? It may start the workflow again.')) return;
+    try {
+      const response = await fetch(
+        `/api/proxy/workflows/${workflow.id}/webhooks/${selectedWebhookId}/deliveries/${deliveryId}/retry`,
+        { method: 'POST', headers: { 'x-workspace-id': workspaceId } },
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Could not retry webhook delivery.');
+      setMessage(`Webhook delivery retry queued · ${data.executionId ?? data.id ?? deliveryId}`);
+      await viewWebhookDeliveries(selectedWebhookId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not retry webhook delivery.');
+    }
+  }
+
   async function run() {
     if (!workflow || !workspaceId) return;
     setRunning(true); setMessage(''); setError('');
@@ -451,14 +554,15 @@ export default function WorkflowEditorPage() {
         <div className="editor-actions">
           <a href="/workflows">All workflows</a>
           <button className="run-button" onClick={run} disabled={running || !workflow}>{running ? 'Running…' : '▶ Test run'}</button>
-          <button onClick={save} disabled={saving || !workflow}>{saving ? 'Saving…' : 'Save draft'}</button>
+          <button onClick={save} disabled={saving || !workflow || validationErrors.length > 0} title="Ctrl/Cmd + S">{saving ? 'Saving…' : 'Save draft'}</button>
           <button onClick={toggleHistory} disabled={!workflow}>{showHistory ? 'Hide versions' : 'Version history'}</button>
           <button onClick={toggleSchedules} disabled={!workflow}>{showSchedules ? 'Hide schedules' : 'Schedules'}</button>
           <button onClick={toggleWebhooks} disabled={!workflow}>{showWebhooks ? 'Hide webhooks' : 'Webhooks'}</button>
-          <button onClick={publish} disabled={publishing || saving || dirty || !workflow}>{publishing ? 'Publishing…' : 'Publish'}</button>
+          <button onClick={publish} disabled={publishing || saving || dirty || !workflow || validationErrors.length > 0}>{publishing ? 'Publishing…' : 'Publish'}</button>
         </div>
       </header>
       {error && <p className="auth-error editor-alert">{error}{staleConflict && <button className="conflict-reload" onClick={reloadLatestVersion} disabled={saving}>{saving ? 'Reloading…' : 'Reload latest version'}</button>}</p>}
+      {validationErrors.length > 0 && <section className="editor-validation" role="alert"><b>Fix these issues before saving or publishing</b><ul>{validationErrors.map((issue) => <li key={issue}>{issue}</li>)}</ul></section>}
       <div className="editor-body">
         <aside className="node-library">
           <p className="eyebrow">NODE LIBRARY</p>
@@ -472,6 +576,10 @@ export default function WorkflowEditorPage() {
               <option value="logic.condition">Condition</option>
               <option value="ai.generate">AI generation</option>
               <option value="http.request">HTTP request</option>
+              <option value="slack.message.send">Send Slack message</option>
+              <option value="github.repository.dispatch">GitHub repository dispatch</option>
+              <option value="google.sheets.append">Append Google Sheets rows</option>
+              <option value="gmail.message.send">Send Gmail message</option>
               <option value="code.run">Run code</option>
             </select>
           </label>
@@ -486,11 +594,59 @@ export default function WorkflowEditorPage() {
               <input value={newValue} onChange={(e) => setNewValue(e.target.value)} maxLength={500} />
             </label>
           )}
+          {newNodeType === 'gmail.message.send' && <>
+            <label>Gmail OAuth credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose Gmail OAuth credential</option>
+                {credentials.filter((item) => item.provider === 'gmail_oauth').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Recipient<input value={newGmailTo} onChange={(e) => setNewGmailTo(e.target.value)} maxLength={254} placeholder="name@example.com" /></label>
+            <label>Subject<input value={newGmailSubject} onChange={(e) => setNewGmailSubject(e.target.value)} maxLength={998} /></label>
+            <label>Message body<textarea value={newGmailBody} onChange={(e) => setNewGmailBody(e.target.value)} maxLength={50000} rows={6} /></label>
+            <p className="library-note">Requires a Google OAuth refresh token with the gmail.send scope. Sending email is an external side effect and may repeat if a workflow retries.</p>
+          </>}
+          {newNodeType === 'google.sheets.append' && <>
+            <label>Google service account
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose Google service account</option>
+                {credentials.filter((item) => item.provider === 'google_service_account').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Spreadsheet ID<input value={newSheetSpreadsheetId} onChange={(e) => setNewSheetSpreadsheetId(e.target.value)} maxLength={200} placeholder="Google Sheets spreadsheet ID" /></label>
+            <label>Sheet range<input value={newSheetRange} onChange={(e) => setNewSheetRange(e.target.value)} maxLength={120} placeholder="Sheet1!A1:C" /></label>
+            <label>Rows JSON<textarea value={newSheetValues} onChange={(e) => setNewSheetValues(e.target.value)} maxLength={20000} rows={6} /></label>
+            <p className="library-note">Create a Google service account, enable the Sheets API, and share the spreadsheet with its service-account email.</p>
+          </>}
+          {newNodeType === 'github.repository.dispatch' && <>
+            <label>GitHub credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose GitHub credential</option>
+                {credentials.filter((item) => item.provider === 'github').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Repository owner<input value={newGithubOwner} onChange={(e) => setNewGithubOwner(e.target.value)} maxLength={39} placeholder="octocat" /></label>
+            <label>Repository name<input value={newGithubRepository} onChange={(e) => setNewGithubRepository(e.target.value)} maxLength={100} placeholder="my-automation" /></label>
+            <label>Event type<input value={newGithubEventType} onChange={(e) => setNewGithubEventType(e.target.value)} maxLength={100} /></label>
+            <label>Client payload JSON<textarea value={newGithubPayload} onChange={(e) => setNewGithubPayload(e.target.value)} maxLength={20000} rows={6} /></label>
+            <p className="library-note">Triggers GitHub Actions via repository_dispatch. FlowForge adds an execution/node marker to the payload.</p>
+          </>}
+          {newNodeType === 'slack.message.send' && <>
+            <label>Slack credential
+              <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
+                <option value="">Choose Slack credential</option>
+                {credentials.filter((item) => item.provider === 'slack').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>Channel<input value={newSlackChannel} onChange={(e) => setNewSlackChannel(e.target.value)} maxLength={200} placeholder="#general or channel ID" /></label>
+            <label>Message<textarea value={newSlackText} onChange={(e) => setNewSlackText(e.target.value)} maxLength={40000} rows={5} /></label>
+            <p className="library-note">Use {{'{{stateKey}}'}} placeholders to include workflow state. Create a Slack credential in the Credential Vault first.</p>
+          </>}
           {newNodeType === 'ai.generate' && <>
             <label>OpenAI credential
               <select value={newCredentialId} onChange={(e) => setNewCredentialId(e.target.value)}>
                 <option value="">Choose credential</option>
-                {credentials.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+                {credentials.filter((item) => item.provider === 'openai').map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
               </select>
             </label>
             <label>Model<input value={newModel} onChange={(e) => setNewModel(e.target.value)} maxLength={120} /></label>
@@ -526,6 +682,34 @@ export default function WorkflowEditorPage() {
               <label>URL<input value={String(selectedNode.data.url ?? '')} onChange={(e) => updateSelectedNode({ url: e.target.value })} maxLength={2048} /></label>
               <label>Body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={20000} rows={4} /></label>
               <label>Output state key<input value={String(selectedNode.data.outputKey ?? '')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'gmail.message.send' && <>
+              <label>Gmail OAuth credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Gmail OAuth credential</option>{credentials.filter((item) => item.provider === 'gmail_oauth').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Recipient<input value={String(selectedNode.data.to ?? '')} onChange={(e) => updateSelectedNode({ to: e.target.value })} maxLength={254} /></label>
+              <label>Subject<input value={String(selectedNode.data.subject ?? '')} onChange={(e) => updateSelectedNode({ subject: e.target.value })} maxLength={998} /></label>
+              <label>Message body<textarea value={String(selectedNode.data.body ?? '')} onChange={(e) => updateSelectedNode({ body: e.target.value })} maxLength={50000} rows={6} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'gmailMessage')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'google.sheets.append' && <>
+              <label>Google service account<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Google service account</option>{credentials.filter((item) => item.provider === 'google_service_account').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Spreadsheet ID<input value={String(selectedNode.data.spreadsheetId ?? '')} onChange={(e) => updateSelectedNode({ spreadsheetId: e.target.value })} maxLength={200} /></label>
+              <label>Sheet range<input value={String(selectedNode.data.range ?? '')} onChange={(e) => updateSelectedNode({ range: e.target.value })} maxLength={120} /></label>
+              <label>Rows JSON<textarea value={String(selectedNode.data.values ?? '[]')} onChange={(e) => updateSelectedNode({ values: e.target.value })} maxLength={20000} rows={6} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'sheetsAppend')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'github.repository.dispatch' && <>
+              <label>GitHub credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose GitHub credential</option>{credentials.filter((item) => item.provider === 'github').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Repository owner<input value={String(selectedNode.data.owner ?? '')} onChange={(e) => updateSelectedNode({ owner: e.target.value })} maxLength={39} /></label>
+              <label>Repository name<input value={String(selectedNode.data.repository ?? '')} onChange={(e) => updateSelectedNode({ repository: e.target.value })} maxLength={100} /></label>
+              <label>Event type<input value={String(selectedNode.data.eventType ?? '')} onChange={(e) => updateSelectedNode({ eventType: e.target.value })} maxLength={100} /></label>
+              <label>Client payload JSON<textarea value={String(selectedNode.data.payload ?? '{}')} onChange={(e) => updateSelectedNode({ payload: e.target.value })} maxLength={20000} rows={6} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'githubDispatch')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
+            </>}
+            {selectedNode.data.nodeType === 'slack.message.send' && <>
+              <label>Slack credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose Slack credential</option>{credentials.filter((item) => item.provider === 'slack').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Channel<input value={String(selectedNode.data.channel ?? '')} onChange={(e) => updateSelectedNode({ channel: e.target.value })} maxLength={200} /></label>
+              <label>Message<textarea value={String(selectedNode.data.text ?? '')} onChange={(e) => updateSelectedNode({ text: e.target.value })} maxLength={40000} rows={5} /></label>
+              <label>Output state key<input value={String(selectedNode.data.outputKey ?? 'slackMessage')} onChange={(e) => updateSelectedNode({ outputKey: e.target.value })} maxLength={80} /></label>
             </>}
             {selectedNode.data.nodeType === 'ai.generate' && <>
               <label>OpenAI credential<select value={String(selectedNode.data.credentialId ?? '')} onChange={(e) => updateSelectedNode({ credentialId: e.target.value })}><option value="">Choose credential</option>{credentials.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -577,8 +761,9 @@ export default function WorkflowEditorPage() {
             {selectedWebhookId && <div className="version-history">
               <p className="eyebrow">DELIVERY HISTORY</p>
               {webhookDeliveries.map((delivery) => <div key={delivery.id} className="version-item">
-                <span><b>{delivery.status}</b><small>{new Date(delivery.receivedAt).toLocaleString()} · {delivery.idempotencyKey}</small></span>
+                <span><b>{delivery.status}</b><small>{new Date(delivery.receivedAt).toLocaleString()} · {delivery.idempotencyKey} · {delivery.attempts} attempts</small>{(delivery.lastError || delivery.error?.message) && <small className="library-note">{delivery.lastError || delivery.error?.message}</small>}</span>
                 {delivery.executionId && <a href={'/executions/' + delivery.executionId}>Execution →</a>}
+                {delivery.status === 'FAILED' && <button onClick={() => retryWebhookDelivery(delivery.id)}>Retry delivery</button>}
               </div>)}
               {!webhookDeliveries.length && <p className="auth-muted">No webhook deliveries yet.</p>}
             </div>}
@@ -590,7 +775,7 @@ export default function WorkflowEditorPage() {
           <p className="library-note">Condition nodes expose TRUE and FALSE connection handles. Save a valid graph before publishing.</p>
         </aside>
         <section className="canvas-wrap">
-          <div className="canvas-hint">Drag nodes · Connect handles · Delete selected nodes or edges</div>
+          <div className="canvas-hint">Drag nodes · Connect handles · Delete selected nodes or edges · Ctrl/Cmd+S saves · Esc deselects</div>
           <ReactFlow
             nodes={nodes}
             edges={edges}

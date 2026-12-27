@@ -2,11 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { roleHasPermission } from '../auth/platform-permissions';
-
-const platformRoles = ['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'] as const;
-const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
-const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { redactExecutionData } from './execution-data-redaction';
+import { WorkflowExecutionService } from '../workflows/execution.service';
 
 export interface Actor { sub: string; platformRole?: string }
 
@@ -17,11 +14,16 @@ const pageParams = (q: PageQuery) => {
   return { page, pageSize, skip: (page - 1) * pageSize };
 };
 
+const platformRoles = ['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'] as const;
+const ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
+const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class PlatformAdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly executions: WorkflowExecutionService) {}
 
-  private audit(actorId: string | undefined, action: 'USER_ROLE_CHANGED' | 'USER_SUSPENDED' | 'USER_REINSTATED' | 'TICKET_CREATED' | 'TICKET_UPDATED' | 'TICKET_MESSAGE_ADDED' | 'ANNOUNCEMENT_CREATED' | 'ANNOUNCEMENT_UPDATED' | 'ANNOUNCEMENT_DELETED', entityType: string, entityId: string, metadata?: Record<string, unknown>) {
+  private audit(actorId: string | undefined, action: 'PLAN_GRANT_CREATED' | 'PLAN_GRANT_REVOKED' | 'USER_ROLE_CHANGED' | 'USER_SUSPENDED' | 'USER_REINSTATED' | 'TICKET_CREATED' | 'TICKET_UPDATED' | 'TICKET_MESSAGE_ADDED' | 'ANNOUNCEMENT_CREATED' | 'ANNOUNCEMENT_UPDATED' | 'ANNOUNCEMENT_DELETED', entityType: string, entityId: string, metadata?: Record<string, unknown>) {
     return this.prisma.auditLog.create({ data: { actorId, action, entityType, entityId, metadata: metadata as Prisma.InputJsonValue | undefined } }).catch(() => undefined);
   }
 
@@ -90,7 +92,10 @@ export class PlatformAdminService {
 
   async systemHealth() {
     const started = Date.now();
-    const db = await this.prisma.$queryRaw<{ ok: boolean }[]>`SELECT true AS ok`.then(() => 'ok').catch(() => 'unavailable');
+    const [db, queue] = await Promise.all([
+      this.prisma.$queryRaw<{ ok: boolean }[]>`SELECT true AS ok`.then(() => 'ok').catch(() => 'unavailable'),
+      this.executions.getQueueHealth(),
+    ]);
     const latencyMs = Date.now() - started;
     const [queued, running, failed, deadSchedules] = await Promise.all([
       this.prisma.execution.count({ where: { status: 'QUEUED' } }),
@@ -99,12 +104,12 @@ export class PlatformAdminService {
       this.prisma.workflowScheduleRun.count({ where: { status: 'FAILED', createdAt: { gte: new Date(Date.now() - DAY_MS) } } }),
     ]);
     return {
-      status: db === 'ok' ? 'ok' : 'degraded',
+      status: db === 'ok' && queue.redis === 'ok' && queue.worker === 'ok' ? 'ok' : 'degraded',
       uptimeSeconds: Math.floor(process.uptime()),
       checks: {
         api: 'ok',
         database: { status: db, latencyMs },
-        queue: { queued, running, failed },
+        queue: { queued, running, failed, redis: queue.redis, worker: queue.worker, counts: queue.counts, workerHeartbeatAt: queue.workerHeartbeatAt },
         schedules: { failedLast24h: deadSchedules },
       },
       timestamp: new Date().toISOString(),
@@ -222,6 +227,38 @@ export class PlatformAdminService {
     return {
       items: items.map((w) => ({ ...w, _count: { ...w._count, executions: executionsLast7Days.get(w.id) ?? 0 } })),
       page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
+  async getExecutionTrace(executionId: string) {
+    const execution = await this.prisma.execution.findUnique({
+      where: { id: executionId },
+      include: {
+        workflowVersion: {
+          select: {
+            version: true,
+            workflow: { select: { id: true, name: true, workspace: { select: { id: true, name: true } } } },
+          },
+        },
+        steps: {
+          orderBy: [{ attempt: 'asc' }, { stepOrder: 'asc' }],
+          select: {
+            id: true, nodeId: true, nodeType: true, stepOrder: true, attempt: true, status: true,
+            startedAt: true, finishedAt: true, input: true, output: true, error: true,
+          },
+        },
+      },
+    });
+    if (!execution) throw new NotFoundException('Execution not found.');
+    return {
+      ...execution,
+      error: redactExecutionData(execution.error),
+      steps: execution.steps.map((step) => ({
+        ...step,
+        input: redactExecutionData(step.input),
+        output: redactExecutionData(step.output),
+        error: redactExecutionData(step.error),
+      })),
     };
   }
 
@@ -663,6 +700,59 @@ export class PlatformAdminService {
     }
     await this.audit(actor.sub, suspend ? 'USER_SUSPENDED' : 'USER_REINSTATED', 'User', userId, { email: user.email });
     return { ...updated, status: updated.suspendedAt ? 'SUSPENDED' : 'ACTIVE' };
+  }
+
+  // ------------------------------------------------------------ PLAN GRANTS
+
+  async listUserPlanGrants(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, platformRole: true } });
+    if (!user) throw new NotFoundException('User not found.');
+    const items = await this.prisma.planGrant.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: { grantedBy: { select: { id: true, email: true, name: true } } },
+    });
+    const now = new Date();
+    const active = items.find((grant) => !grant.revokedAt && grant.startsAt <= now && (!grant.expiresAt || grant.expiresAt > now)) ?? null;
+    return { user, active, items };
+  }
+
+  async createUserPlanGrant(actor: Actor, userId: string, input: { tier: 'FREE' | 'PRO' | 'PREMIUM'; reason: string; expiresAt?: string }) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, platformRole: true } });
+    if (!user) throw new NotFoundException('User not found.');
+    if (user.platformRole !== 'USER') throw new BadRequestException('Plan grants can only be assigned to individual user accounts.');
+    const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) {
+      throw new BadRequestException('expiresAt must be a valid future date. Omit it for permanent access.');
+    }
+    const now = new Date();
+    const grant = await this.prisma.$transaction(async (tx) => {
+      await tx.planGrant.updateMany({
+        where: { userId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        data: { revokedAt: now },
+      });
+      return tx.planGrant.create({
+        data: {
+          userId,
+          grantedById: actor.sub,
+          tier: input.tier,
+          reason: input.reason.trim(),
+          expiresAt,
+        },
+        include: { grantedBy: { select: { id: true, email: true, name: true } } },
+      });
+    });
+    await this.audit(actor.sub, 'PLAN_GRANT_CREATED', 'PlanGrant', grant.id, { userId, email: user.email, tier: grant.tier, expiresAt: grant.expiresAt, reason: grant.reason });
+    return grant;
+  }
+
+  async revokeUserPlanGrant(actor: Actor, userId: string, grantId: string) {
+    const grant = await this.prisma.planGrant.findFirst({ where: { id: grantId, userId } });
+    if (!grant) throw new NotFoundException('Plan grant not found.');
+    if (grant.revokedAt) return grant;
+    const updated = await this.prisma.planGrant.update({ where: { id: grantId }, data: { revokedAt: new Date() } });
+    await this.audit(actor.sub, 'PLAN_GRANT_REVOKED', 'PlanGrant', grantId, { userId, tier: grant.tier, reason: grant.reason });
+    return updated;
   }
 
   // ---------------------------------------------------------- ANNOUNCEMENTS

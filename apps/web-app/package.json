@@ -8,7 +8,7 @@
     "start": "next start -p 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/lib/refresh-coordinator.test.mjs"
+    "test": "node --experimental-strip-types --test src/lib/refresh-coordinator.test.mjs src/lib/workflow-validation.test.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^13.1.0",

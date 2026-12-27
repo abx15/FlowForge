@@ -30,9 +30,9 @@ type Workspace = { id: string; name: string; slug: string; createdAt: string; ow
 type Workflow = { id: string; name: string; status: string; updatedAt: string; workspace: { name: string }; _count: { versions: number; executions: number } };
 type Execution = { id: string; status: string; createdAt: string; startedAt?: string | null; finishedAt?: string | null; workflowVersion: { version: number; workflow: { name: string; workspace: { name: string } } }; _count?: { steps: number } };
 type Audit = { id: string; action: string; entityType: string; entityId: string; createdAt: string; actor: { email: string; name?: string | null } | null };
-type Health = { status: string; uptimeSeconds: number; checks: { api: string; database: { status: string; latencyMs: number }; queue: { queued: number; running: number; failed: number }; schedules: { failedLast24h: number } }; timestamp: string };
+type Health = { status: string; uptimeSeconds: number; checks: { api: string; database: { status: string; latencyMs: number }; queue: { queued: number; running: number; failed: number; redis?: string; worker?: string; counts?: { waiting: number; active: number; failed: number; delayed: number } | null; workerHeartbeatAt?: string | null }; schedules: { failedLast24h: number } }; timestamp: string };
 
-const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'analytics', 'system', 'tickets', 'audit', 'settings'] as const;
+const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'dead-letters', 'analytics', 'system', 'tickets', 'audit', 'settings'] as const;
 
 export default function SuperAdminDashboard() {
   const params = useSearchParams();
@@ -45,6 +45,7 @@ export default function SuperAdminDashboard() {
       {tab === 'organizations' && <OrgsTab />}
       {tab === 'workflows' && <WorkflowsTab />}
       {tab === 'executions' && <ExecutionsTab />}
+      {tab === 'dead-letters' && <DeadLettersTab />}
       {tab === 'analytics' && <AnalyticsTab />}
       {tab === 'system' && <SystemTab />}
       {tab === 'tickets' && <TicketsTab />}
@@ -167,6 +168,28 @@ function UsersTab() {
     finally { setBusyId(''); }
   }
 
+  async function grantPlan(u: AdminUser) {
+    const tier = prompt('Plan tier: PRO or PREMIUM', 'PRO')?.trim().toUpperCase();
+    if (!tier) return;
+    if (!['PRO', 'PREMIUM'].includes(tier)) { alert('Choose PRO or PREMIUM.'); return; }
+    const reason = prompt('Reason for this manual grant (required):')?.trim();
+    if (!reason) return;
+    const expiryInput = prompt('Expiry date/time in ISO format, or leave blank for permanent access:', '');
+    if (expiryInput === null) return;
+    const expiresAt = expiryInput.trim();
+    if (expiresAt && !Number.isFinite(Date.parse(expiresAt))) { alert('Enter a valid ISO date/time or leave it blank.'); return; }
+    if (!confirm(`Grant ${tier} to ${u.email} ${expiresAt ? `until ${expiresAt}` : 'permanently'}?`)) return;
+    setBusyId(u.id);
+    try {
+      await api(`platform/admin/users/${u.id}/plan-grants`, {
+        method: 'POST',
+        body: JSON.stringify({ tier, reason, ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}) }),
+      });
+      alert(`${tier} access granted to ${u.email}.`);
+    } catch (e) { alert(e instanceof Error ? e.message : 'Plan grant failed.'); }
+    finally { setBusyId(''); }
+  }
+
   return (
     <Card title="User management" action={<Pager data={data} onPage={(p) => { setPage(p); void reload(p); }} />}>
       <Toolbar>
@@ -193,6 +216,7 @@ function UsersTab() {
               <td>{u._count?.memberships ?? 0}</td>
               <td>{fmtDate(u.createdAt)}</td>
               <td>
+                <button className="ff-link" disabled={busyId === u.id} onClick={() => grantPlan(u)}>Grant Pro/Premium</button>
                 <button className="ff-link" disabled={busyId === u.id} onClick={() => toggleSuspend(u)}>
                   {u.suspendedAt ? 'Reinstate' : 'Suspend'}
                 </button>
@@ -292,8 +316,10 @@ function WorkflowsTab() {
 function ExecutionsTab() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [traceId, setTraceId] = useState('');
   const path = `platform/admin/executions${qs({ status, pageSize: 15 })}`;
   const { data, loading, error, reload } = usePaged<Execution>(path, [status]);
+  if (traceId) return <ExecutionTracePanel executionId={traceId} onClose={() => setTraceId('')} />;
   return (
     <Card title="Execution monitoring" action={<Pager data={data} onPage={(p) => { setPage(p); void reload(p); }} />}>
       <Toolbar>
@@ -303,7 +329,7 @@ function ExecutionsTab() {
         </Select>
       </Toolbar>
       {loading ? <Skeleton rows={8} /> : error ? <ErrorState message={error} onRetry={() => reload()} /> : (
-        <DataTable head={['Workflow', 'Workspace', 'Status', 'Duration', 'Steps', 'Created']} empty={!data?.items.length}>
+        <DataTable head={['Workflow', 'Workspace', 'Status', 'Duration', 'Steps', 'Created', 'Trace']} empty={!data?.items.length}>
           {data?.items.map((e) => (
             <tr key={e.id}>
               <td><b>{e.workflowVersion.workflow.name}</b><small>v{e.workflowVersion.version}</small></td>
@@ -312,11 +338,55 @@ function ExecutionsTab() {
               <td>{fmtMs(e.startedAt && e.finishedAt ? new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime() : null)}</td>
               <td>{e._count?.steps ?? '—'}</td>
               <td>{fmtDate(e.createdAt)}</td>
+              <td><button className="ff-link" onClick={() => setTraceId(e.id)}>View trace</button></td>
             </tr>
           ))}
         </DataTable>
       )}
     </Card>
+  );
+}
+
+type ExecutionTrace = {
+  id: string; status: string; createdAt: string; startedAt?: string | null; finishedAt?: string | null;
+  error?: unknown;
+  workflowVersion: { version: number; workflow: { name: string; workspace: { name: string } } };
+  steps: { id: string; nodeId: string; nodeType: string; stepOrder: number; attempt: number; status: string; startedAt?: string | null; finishedAt?: string | null; input?: unknown; output?: unknown; error?: unknown }[];
+};
+
+function traceValue(value: unknown) {
+  if (value == null) return '—';
+  try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+}
+
+function ExecutionTracePanel({ executionId, onClose }: { executionId: string; onClose: () => void }) {
+  const { data, loading, error, reload } = useResource<ExecutionTrace>(`platform/admin/executions/${executionId}/trace`, 5000);
+  if (loading && !data) return <Card title="Execution trace"><Skeleton rows={8} /><button className="ff-link" onClick={onClose}>Back to executions</button></Card>;
+  if (error && !data) return <Card title="Execution trace"><ErrorState message={error} onRetry={reload} /><button className="ff-link" onClick={onClose}>Back to executions</button></Card>;
+  if (!data) return null;
+  return (
+    <>
+      <Card title="Execution trace" action={<button className="ff-link" onClick={onClose}>← Back to executions</button>}>
+        <div className="ff-activity">
+          <b>{data.workflowVersion.workflow.name} · v{data.workflowVersion.version}</b>
+          <span>{data.workflowVersion.workflow.workspace.name}</span>
+          <Badge tone={statusTone(data.status)}>{data.status}</Badge>
+          <span>{data.steps.length} step records</span>
+        </div>
+        <p className="ff-hint">Trace refreshes every 5 seconds while open. Credential-like fields are redacted by the API before data is returned.</p>
+        {data.error != null && <pre className="ff-trace-json">{traceValue(data.error)}</pre>}
+      </Card>
+      <div className="ff-trace-list">
+        {data.steps.map((step) => (
+          <Card key={step.id} title={`#${step.stepOrder + 1} · ${step.nodeType}`} action={<Badge tone={statusTone(step.status)}>{step.status}</Badge>}>
+            <div className="ff-activity"><span>Node: {step.nodeId}</span><span>Attempt: {step.attempt}</span><span>Started: {fmtDate(step.startedAt)}</span><span>Duration: {fmtMs(step.startedAt && step.finishedAt ? new Date(step.finishedAt).getTime() - new Date(step.startedAt).getTime() : null)}</span></div>
+            {step.error != null && <><b>Error</b><pre className="ff-trace-json">{traceValue(step.error)}</pre></>}
+            {step.output != null && <><b>Output</b><pre className="ff-trace-json">{traceValue(step.output)}</pre></>}
+          </Card>
+        ))}
+        {!data.steps.length && <EmptyState title="No step records yet" hint="Step details will appear as the worker processes the execution." />}
+      </div>
+    </>
   );
 }
 
@@ -345,6 +415,9 @@ function SystemTab() {
           <div className="ff-activity"><Badge tone="blue">{data.checks.queue.queued} QUEUED</Badge><span>Execution queue</span></div>
           <div className="ff-activity"><Badge tone="amber">{data.checks.queue.running} RUNNING</Badge><span>Active executions</span></div>
           <div className="ff-activity"><Badge tone={data.checks.queue.failed ? 'red' : 'green'}>{data.checks.queue.failed} FAILED</Badge><span>Failed executions</span></div>
+          <div className="ff-activity"><Badge tone={data.checks.queue.redis === 'ok' ? 'green' : 'red'}>{(data.checks.queue.redis ?? 'unknown').toUpperCase()}</Badge><span>Redis connection</span></div>
+          <div className="ff-activity"><Badge tone={data.checks.queue.worker === 'ok' ? 'green' : 'amber'}>{(data.checks.queue.worker ?? 'unknown').toUpperCase()}</Badge><span>Worker heartbeat · {fmtDate(data.checks.queue.workerHeartbeatAt)}</span></div>
+          {data.checks.queue.counts && <div className="ff-activity"><span>Queue counts</span><span>{data.checks.queue.counts.waiting} waiting · {data.checks.queue.counts.active} active · {data.checks.queue.counts.delayed} delayed · {data.checks.queue.counts.failed} failed</span></div>}
           <div className="ff-activity"><Badge tone={data.checks.schedules.failedLast24h ? 'amber' : 'green'}>{data.checks.schedules.failedLast24h} FAILED</Badge><span>Schedule runs (24h)</span></div>
         </div>
         <p className="ff-hint">Uptime: {Math.floor(data.uptimeSeconds / 3600)}h {Math.floor((data.uptimeSeconds % 3600) / 60)}m · Checked {fmtDate(data.timestamp)}</p>
@@ -435,6 +508,66 @@ function SettingsTab() {
         <div><dt>Audit</dt><dd>Sensitive actions (role changes, suspensions, ticket updates) are recorded in Audit Logs.</dd></div>
       </dl>
       <p className="ff-hint">Feature flags and integration credentials are managed through environment configuration and the workspace credentials API — never exposed to the browser.</p>
+    </Card>
+  );
+}
+
+
+type DeadLetter = {
+  id: string;
+  executionId: string;
+  attempts: number;
+  lastError?: string | null;
+  createdAt: string;
+  execution: {
+    id: string;
+    status: string;
+    error?: { code?: string; message?: string } | null;
+    createdAt: string;
+    finishedAt?: string | null;
+    workflowVersion: {
+      version: number;
+      workflow: { id: string; name: string; workspace: { id: string; name: string } };
+    };
+  };
+};
+type DeadLetterResponse = { items: DeadLetter[]; total: number; limit: number };
+
+function DeadLettersTab() {
+  const { data, loading, error, reload } = useResource<DeadLetterResponse>('platform/admin/executions/dead-letter?pageSize=50', 30000);
+  const [busyId, setBusyId] = useState('');
+  async function replay(item: DeadLetter) {
+    if (!confirm(`Replay execution for "${item.execution.workflowVersion.workflow.name}"? This will queue the workflow again.`)) return;
+    setBusyId(item.id);
+    try {
+      await api(`platform/admin/executions/dead-letter/${item.id}/replay`, { method: 'POST' });
+      await reload();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Replay failed.');
+    } finally {
+      setBusyId('');
+    }
+  }
+  if (loading && !data) return <Skeleton rows={8} />;
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  return (
+    <Card title={`Dead-letter queue · ${data?.total ?? 0}`} action={<button className="ff-link" onClick={() => void reload()}>Refresh</button>}>
+      <p className="ff-hint">These executions exhausted automatic queue-delivery retries. Replay is restricted to SUPERADMIN and is recorded in the audit log.</p>
+      {error && <ErrorState message={error} onRetry={reload} />}
+      <DataTable head={['Workflow', 'Workspace', 'Execution', 'Attempts', 'Last error', 'Created', 'Action']}>
+        {data?.items.map((item) => (
+          <tr key={item.id}>
+            <td><b>{item.execution.workflowVersion.workflow.name}</b><small>Version {item.execution.workflowVersion.version}</small></td>
+            <td>{item.execution.workflowVersion.workflow.workspace.name}</td>
+            <td><code>{item.executionId}</code><small><Badge tone={statusTone(item.execution.status)}>{item.execution.status}</Badge></small></td>
+            <td>{item.attempts}</td>
+            <td className="ff-cell-wrap">{item.lastError || item.execution.error?.message || '—'}</td>
+            <td>{fmtDate(item.createdAt)}</td>
+            <td><button className="ff-link" disabled={busyId === item.id} onClick={() => void replay(item)}>{busyId === item.id ? 'Replaying…' : 'Replay'}</button></td>
+          </tr>
+        ))}
+      </DataTable>
+      {!data?.items.length && <EmptyState title="No dead-letter executions" hint="Queue delivery failures will appear here after the automatic retry limit is reached." />}
     </Card>
   );
 }

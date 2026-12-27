@@ -26,6 +26,7 @@ export const NAV: Record<RoleSlug, NavItem[]> = {
     { href: `${base('superadmin')}?tab=organizations`, label: 'Organizations' },
     { href: `${base('superadmin')}?tab=workflows`, label: 'Workflows' },
     { href: `${base('superadmin')}?tab=executions`, label: 'Executions' },
+    { href: `${base('superadmin')}?tab=dead-letters`, label: 'Dead-letter Queue' },
     { href: `${base('superadmin')}?tab=analytics`, label: 'Platform Analytics' },
     { href: `${base('superadmin')}?tab=system`, label: 'System Health' },
     { href: `${base('superadmin')}?tab=tickets`, label: 'Support Tickets' },
