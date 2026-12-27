@@ -197,6 +197,7 @@ model Execution {
   createdAt         DateTime        @default(now())
   workflowVersion   WorkflowVersion @relation(fields: [workflowVersionId], references: [id])
   steps             ExecutionStep[]
+  outboxEvent       ExecutionOutbox?
   @@index([status, createdAt])
 }
 
@@ -235,6 +236,12 @@ enum ExecutionStatus {
   SUCCEEDED
   FAILED
   CANCELLED
+}
+
+enum ExecutionOutboxStatus {
+  PENDING
+  PUBLISHED
+  DEAD
 }
 
 
@@ -453,4 +460,18 @@ model AIUsageRecord {
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   @@unique([executionId, nodeId])
   @@index([workspaceId, createdAt])
+}
+
+
+model ExecutionOutbox {
+  id          String                @id @default(cuid())
+  executionId String                @unique
+  status      ExecutionOutboxStatus @default(PENDING)
+  attempts    Int                   @default(0)
+  availableAt DateTime              @default(now())
+  lastError   String?
+  createdAt   DateTime              @default(now())
+  publishedAt DateTime?
+  execution   Execution             @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  @@index([status, availableAt, createdAt])
 }
