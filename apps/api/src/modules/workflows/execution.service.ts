@@ -1,19 +1,32 @@
-import { BadRequestException, Injectable, NotFoundException, OnModuleDestroy } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { Prisma } from '@flowforge/database';
 import { PrismaService } from '../database/prisma.module';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 
+const OUTBOX_MAX_ATTEMPTS = 12;
+const OUTBOX_BATCH_SIZE = 25;
+
 @Injectable()
 export class WorkflowExecutionService implements OnModuleDestroy {
+  private readonly logger = new Logger(WorkflowExecutionService.name);
   private readonly connection: IORedis;
   private readonly queue: Queue;
+
   constructor(private readonly prisma: PrismaService, private readonly workspaces: WorkspacesService) {
     const redisUrl = process.env.REDIS_URL;
     if (!redisUrl) throw new Error('REDIS_URL is required by the API execution queue.');
     this.connection = new IORedis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true });
     this.queue = new Queue('workflow-executions', { connection: this.connection });
+  }
+
+  private async createExecution(data: { workflowVersionId: string; input: Prisma.InputJsonValue }) {
+    return this.prisma.$transaction(async (tx) => {
+      const execution = await tx.execution.create({ data });
+      await tx.executionOutbox.create({ data: { executionId: execution.id } });
+      return execution;
+    });
   }
 
   async enqueue(userId: string, workspaceId: string, workflowId: string, input: Record<string, unknown> = {}) {
@@ -25,8 +38,9 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     if (!workflow) throw new NotFoundException('Workflow not found.');
     const version = workflow.versions[0];
     if (!version) throw new NotFoundException('Workflow has no saved version.');
-    const execution = await this.prisma.execution.create({
-      data: { workflowVersionId: version.id, input: input as Prisma.InputJsonValue },
+    const execution = await this.createExecution({
+      workflowVersionId: version.id,
+      input: input as Prisma.InputJsonValue,
     });
     await this.dispatch(execution.id);
     return { executionId: execution.id, status: 'QUEUED', workflowVersionId: version.id };
@@ -46,29 +60,12 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     if (original.workflowVersion.workflow.status === 'ARCHIVED') {
       throw new BadRequestException('Archived workflows cannot be run.');
     }
-    const execution = await this.prisma.execution.create({
-      data: { workflowVersionId: original.workflowVersionId, input: (original.input ?? {}) as Prisma.InputJsonValue },
+    const execution = await this.createExecution({
+      workflowVersionId: original.workflowVersionId,
+      input: (original.input ?? {}) as Prisma.InputJsonValue,
     });
     await this.dispatch(execution.id);
     return { executionId: execution.id, status: 'QUEUED', retryOf: original.id };
-  }
-
-  private async dispatch(executionId: string) {
-    try {
-      await this.queue.add('execute-workflow', { executionId }, {
-        jobId: executionId,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 2_000 },
-        removeOnComplete: 500,
-        removeOnFail: 1_000,
-      });
-    } catch (error) {
-      await this.prisma.execution.update({
-        where: { id: executionId },
-        data: { status: 'FAILED', error: { message: 'Unable to enqueue execution.' }, finishedAt: new Date() },
-      });
-      throw error;
-    }
   }
 
   async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>) {
@@ -83,25 +80,90 @@ export class WorkflowExecutionService implements OnModuleDestroy {
       select: { id: true, version: true },
     });
     if (!version) throw new NotFoundException('Workflow has no published version.');
-    const execution = await this.prisma.execution.create({
-      data: { workflowVersionId: version.id, input: input as Prisma.InputJsonValue },
+    const execution = await this.createExecution({
+      workflowVersionId: version.id,
+      input: input as Prisma.InputJsonValue,
     });
+    await this.dispatch(execution.id);
+    return { executionId: execution.id, workflowVersionId: version.id, version: version.version };
+  }
+
+  /**
+   * PostgreSQL is the source of truth for dispatch intent. Queue insertion is
+   * idempotent (execution ID is the BullMQ job ID), so a crash after Redis add
+   * but before marking the outbox row published is safe to replay.
+   */
+  private async publishOutboxEvent(event: {
+    id: string;
+    executionId: string;
+    attempts: number;
+  }) {
     try {
-      await this.queue.add('execute-workflow', { executionId: execution.id }, {
-        jobId: execution.id,
+      await this.queue.add('execute-workflow', { executionId: event.executionId }, {
+        jobId: event.executionId,
         attempts: 3,
         backoff: { type: 'exponential', delay: 2_000 },
         removeOnComplete: 500,
         removeOnFail: 1_000,
       });
-    } catch (error) {
-      await this.prisma.execution.update({
-        where: { id: execution.id },
-        data: { status: 'FAILED', error: { message: 'Unable to enqueue triggered execution.' }, finishedAt: new Date() },
+      await this.prisma.executionOutbox.updateMany({
+        where: { id: event.id, status: 'PENDING' },
+        data: { status: 'PUBLISHED', publishedAt: new Date(), lastError: null },
       });
-      throw error;
+      return true;
+    } catch (error) {
+      const attempts = event.attempts + 1;
+      const dead = attempts >= OUTBOX_MAX_ATTEMPTS;
+      const message = error instanceof Error ? error.message : 'Queue dispatch failed.';
+      const delayMs = Math.min(15 * 60_000, 1_000 * 2 ** Math.min(attempts, 10));
+      await this.prisma.executionOutbox.updateMany({
+        where: { id: event.id, status: 'PENDING' },
+        data: {
+          attempts,
+          status: dead ? 'DEAD' : 'PENDING',
+          availableAt: new Date(Date.now() + delayMs),
+          lastError: message.slice(0, 1_000),
+        },
+      });
+      if (dead) {
+        await this.prisma.execution.updateMany({
+          where: { id: event.executionId, status: 'QUEUED' },
+          data: {
+            status: 'FAILED',
+            error: { code: 'OUTBOX_DISPATCH_EXHAUSTED', message: 'Execution could not be delivered to the worker queue.' },
+            finishedAt: new Date(),
+          },
+        });
+        this.logger.error(`Execution outbox event ${event.id} moved to DEAD after ${attempts} attempts.`);
+      } else {
+        this.logger.warn(`Execution ${event.executionId} dispatch deferred; attempt ${attempts}.`);
+      }
+      return false;
     }
-    return { executionId: execution.id, workflowVersionId: version.id, version: version.version };
+  }
+
+  private async dispatch(executionId: string) {
+    const event = await this.prisma.executionOutbox.findUnique({
+      where: { executionId },
+      select: { id: true, executionId: true, status: true, attempts: true },
+    });
+    if (!event || event.status !== 'PENDING') return;
+    await this.publishOutboxEvent(event);
+  }
+
+  /** Called by the API scheduler; safe to run on multiple API replicas. */
+  async dispatchPendingOutbox(limit = OUTBOX_BATCH_SIZE) {
+    const events = await this.prisma.executionOutbox.findMany({
+      where: { status: 'PENDING', availableAt: { lte: new Date() } },
+      orderBy: { createdAt: 'asc' },
+      take: Math.min(Math.max(limit, 1), 100),
+      select: { id: true, executionId: true, attempts: true },
+    });
+    let published = 0;
+    for (const event of events) {
+      if (await this.publishOutboxEvent(event)) published += 1;
+    }
+    return { scanned: events.length, published };
   }
 
   async cancel(userId: string, workspaceId: string, executionId: string) {
