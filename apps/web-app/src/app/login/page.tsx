@@ -11,10 +11,17 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [apiStatus, setApiStatus] = useState<'connecting' | 'ready' | 'waking'>('connecting');
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => { if (new URLSearchParams(window.location.search).get('mode') === 'register') setMode('register'); }, []);
-  useEffect(() => { void fetch('/api/warmup').catch(() => undefined); }, []);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/warmup', { cache: 'no-store' })
+      .then((response) => { if (active) setApiStatus(response.ok ? 'ready' : 'waking'); })
+      .catch(() => { if (active) setApiStatus('waking'); });
+    return () => { active = false; };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,6 +86,7 @@ export default function LoginPage() {
           <p className="auth-eyebrow">{mode === 'login' ? 'WELCOME BACK' : 'GET STARTED'}</p>
           <h2>{mode === 'login' ? 'Sign in to FlowForge' : 'Create your workspace'}</h2>
           <p className="auth-subtitle">{mode === 'login' ? 'Pick up where you left off. Your workflows are waiting.' : 'Set up your account and bring your first workflow to life.'}</p>
+          <p className="auth-legal" role="status" aria-live="polite">{apiStatus === 'connecting' ? 'Connecting to FlowForge services…' : apiStatus === 'ready' ? 'Services are ready.' : 'The server is waking up. You can still sign in; this may take a little longer.'}</p>
 
           <form className="auth-form" onSubmit={submit}>
             {mode === 'register' && <><label>Your name<input name="name" minLength={2} maxLength={80} required placeholder="Arun Kumar" autoComplete="name" /></label><label>Workspace name<input name="workspaceName" minLength={2} maxLength={80} required placeholder="Your team or company" autoComplete="organization" /></label></>}
