@@ -391,7 +391,7 @@ model TicketMessage {
   @@index([ticketId, createdAt])
 }
 
-enum AuditAction {
+enum AuditAction {\n  CONTACT_INQUIRY_UPDATED
   PLAN_GRANT_CREATED
   PLAN_GRANT_REVOKED
   USER_ROLE_CHANGED
@@ -509,4 +509,52 @@ model PlanGrant {
   grantedBy   User      @relation("GrantIssuer", fields: [grantedById], references: [id])
   @@index([userId, startsAt, expiresAt, revokedAt])
   @@index([grantedById, createdAt])
+}
+
+
+enum ContactInquiryStatus {
+  NEW
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_USER
+  RESOLVED
+  CLOSED
+}
+
+enum EmailDeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model ContactInquiry {
+  id        String               @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  category  String
+  message   String
+  status    ContactInquiryStatus @default(NEW)
+  priority  TicketPriority       @default(MEDIUM)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  @@index([status, createdAt])
+  @@index([email, createdAt])
+}
+
+model EmailDeliveryLog {
+  id                String              @id @default(cuid())
+  to                String
+  subject           String
+  status            EmailDeliveryStatus @default(QUEUED)
+  attempts          Int                 @default(0)
+  lastError         String?
+  relatedEntityType String?
+  relatedEntityId   String?
+  sentAt            DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  @@index([status, createdAt])
+  @@index([relatedEntityType, relatedEntityId])
 }

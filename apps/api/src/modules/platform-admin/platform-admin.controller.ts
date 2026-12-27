@@ -58,6 +58,15 @@ class TimeseriesQueryDto extends AnalyticsQueryDto {
   @IsOptional() @IsIn(['executions', 'users', 'organizations', 'tokens']) metric?: string;
 }
 
+class ListContactInquiriesDto extends PageDto {
+  @IsOptional() @IsIn(['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_USER', 'RESOLVED', 'CLOSED']) status?: string;
+}
+
+class UpdateContactInquiryDto {
+  @IsOptional() @IsIn(['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_USER', 'RESOLVED', 'CLOSED']) status?: string;
+  @IsOptional() @IsIn(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']) priority?: string;
+}
+
 class ListTicketsDto extends PageDto {
   @IsOptional() @IsString() @MaxLength(30) status?: string;
   @IsOptional() @IsString() @MaxLength(20) priority?: string;
@@ -231,7 +240,7 @@ export class PlatformAdminController {
   @PlatformRoles('ANALYST', 'SUPERADMIN')
   analyticsExecutions(@Query() q: AnalyticsQueryDto) { return this.admin.analyticsExecutions(q); }
 
-  // ---------------------------------------------------------------- TICKETS
+  // ------------------------------------------------------ CONTACT INQUIRIES\n\n  @Get('contact-inquiries')\n  @PlatformPermissions('tickets:read')\n  @PlatformRoles('SUPERADMIN', 'PLATFORM_ADMIN', 'SUPPORT_AGENT')\n  contactInquiries(@Query() q: ListContactInquiriesDto) { return this.admin.listContactInquiries(q); }\n\n  @Patch('contact-inquiries/:id')\n  @PlatformPermissions('tickets:manage')\n  @PlatformRoles('SUPERADMIN', 'SUPPORT_AGENT')\n  updateContactInquiry(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: UpdateContactInquiryDto) {\n    return this.admin.updateContactInquiry(actorOf(req), id, body);\n  }\n\n  // ---------------------------------------------------------------- TICKETS
 
   @Get('tickets/stats')
   @PlatformPermissions('tickets:read')
