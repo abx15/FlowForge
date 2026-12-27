@@ -67,7 +67,7 @@ export function validateWorkflowGraph(value: unknown) {
     if (nodeType === 'google.sheets.append') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`Google Sheets node ${node.id} requires a service-account credential.`);
       if (typeof data.spreadsheetId !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(data.spreadsheetId)) throw new BadRequestException(`Google Sheets node ${node.id} has an invalid spreadsheet ID.`);
-      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9][0-9]*(?::[A-Z]{1,3}[1-9][0-9]*)?)?$/.test(data.range)) throw new BadRequestException(`Google Sheets node ${node.id} has an invalid sheet range.`);
+      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9]?[0-9]*(?::[A-Z]{1,3}[1-9]?[0-9]*)?)?$/.test(data.range)) throw new BadRequestException(`Google Sheets node ${node.id} has an invalid sheet range.`);
       if (typeof data.values !== 'string' || !data.values.trim() || data.values.length > 20000) throw new BadRequestException(`Google Sheets node ${node.id} requires a JSON values array under 20,000 characters.`);
       let rows: unknown;
       try { rows = JSON.parse(data.values); } catch { throw new BadRequestException(`Google Sheets node ${node.id} values must be valid JSON.`); }
