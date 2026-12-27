@@ -52,15 +52,15 @@ export class EmailService {
     return this.transporter;
   }
 
-  async send(message: EmailMessage): Promise<void> {
+  async send(message: EmailMessage): Promise<boolean> {
     const transporter = this.getTransporter();
     if (transporter) {
       try {
         await transporter.sendMail({ from: this.fromAddress, to: message.to, subject: message.subject, html: message.html });
-        return;
+        return true;
       } catch (error) {
         this.logger.error(`SMTP email delivery failed for ${message.to}: ${error instanceof Error ? error.message : String(error)}`);
-        return;
+        return false;
       }
     }
     if (this.resendConfigured) {
@@ -72,15 +72,17 @@ export class EmailService {
         });
         if (!response.ok) {
           this.logger.error(`Resend email delivery failed: ${response.status} ${(await response.text()).slice(0, 300)}`);
+          return false;
         }
-        return;
+        return true;
       } catch (error) {
         this.logger.error(`Resend email delivery error: ${error instanceof Error ? error.message : String(error)}`);
-        return;
+        return false;
       }
     }
     if (process.env.NODE_ENV === 'production') {
       this.logger.warn('Email delivery is not configured; set SMTP_HOST/SMTP_USER/SMTP_PASS or RESEND_API_KEY and EMAIL_FROM.');
     }
+    return false;
   }
 }
