@@ -25,7 +25,7 @@ const graphSchema = z.object({
 const nodeTypeOf = (node: z.infer<typeof nodeSchema>) =>
   typeof node.data?.nodeType === 'string' ? node.data.nodeType : node.type === 'input' ? 'trigger.manual' : 'output.log';
 
-const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run', 'http.request']);
+const supportedNodeTypes = new Set(['trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log', 'ai.generate', 'code.run', 'http.request', 'slack.message.send']);
 const conditionOperators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
 export function validateWorkflowGraph(value: unknown) {
@@ -63,6 +63,12 @@ export function validateWorkflowGraph(value: unknown) {
       if (typeof data.model !== 'string' || !data.model.trim() || data.model.length > 120) throw new BadRequestException(`AI node ${node.id} requires a valid model.`);
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) throw new BadRequestException(`AI node ${node.id} requires a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) throw new BadRequestException(`AI node ${node.id} requires an output key.`);
+    }
+    if (nodeType === 'slack.message.send') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`Slack node ${node.id} requires a Slack credential.`);
+      if (typeof data.channel !== 'string' || !data.channel.trim() || data.channel.length > 200) throw new BadRequestException(`Slack node ${node.id} requires a channel under 200 characters.`);
+      if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 40000) throw new BadRequestException(`Slack node ${node.id} requires message text under 40,000 characters.`);
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) throw new BadRequestException(`Slack node ${node.id} has an invalid output key.`);
     }
     if (nodeType === 'code.run') {
       if (typeof data.code !== 'string' || !data.code.trim() || data.code.length > 16384) {

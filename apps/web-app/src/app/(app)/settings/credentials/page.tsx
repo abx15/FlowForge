@@ -95,7 +95,7 @@ export default function CredentialsPage() {
             <form className="credential-form" onSubmit={submit}>
               <h2>{editing ? 'Rotate credential' : 'Add credential'}</h2>
               <label>Name<input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required placeholder="Production OpenAI" /></label>
-              <label>Provider<select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic</option><option value="custom">Custom</option></select></label>
+              <label>Provider<select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic</option><option value="slack">Slack Bot Token</option><option value="custom">Custom</option></select></label>
               <label>Secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} minLength={editing ? 0 : 8} maxLength={10000} required={!editing} autoComplete="new-password" placeholder={editing ? 'Leave blank to keep existing secret' : 'Paste API key or secret'} /></label>
               <div className="credential-actions"><button disabled={busy}>{busy ? 'Saving…' : editing ? 'Update credential' : 'Save credential'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setName(''); setSecret(''); }}>Cancel</button>}</div>
             </form>

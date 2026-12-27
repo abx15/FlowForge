@@ -70,3 +70,16 @@ test('requires workspace credential and output mapping for AI nodes', () => {
   graph.nodes[1].data.credentialId = 'credential_123';
   assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
 });
+
+
+test('accepts a configured Slack message node', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = { nodeType: 'slack.message.send', credentialId: 'cred-1', channel: '#general', text: 'Order {{orderId}} completed', outputKey: 'slackMessage' };
+  assert.equal(validateWorkflowGraph(graph).nodes.length, 3);
+});
+
+test('rejects Slack nodes without a workspace credential or message text', () => {
+  const graph = validGraph();
+  graph.nodes[1].data = { nodeType: 'slack.message.send', credentialId: '', channel: '#general', text: '' };
+  assert.throws(() => validateWorkflowGraph(graph), /requires a Slack credential/);
+});
