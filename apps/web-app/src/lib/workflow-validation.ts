@@ -3,7 +3,7 @@ export type EditorEdge = { source: string; target: string; sourceHandle?: string
 
 const SUPPORTED = new Set([
   'trigger.manual', 'data.set', 'data.get', 'logic.condition', 'output.log',
-  'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch',
+  'ai.generate', 'code.run', 'http.request', 'slack.message.send', 'github.repository.dispatch', 'google.sheets.append',
 ]);
 const CONDITION_OPERATORS = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than']);
 
@@ -38,11 +38,24 @@ export function validateEditorGraph(nodes: EditorNode[], edges: EditorEdge[]): s
       if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 20000) errors.push(`AI node ${node.id} needs a prompt under 20,000 characters.`);
       if (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80) errors.push(`AI node ${node.id} needs an output key.`);
     }
+    if (type === 'google.sheets.append') {
+      if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`Google Sheets node ${node.id} needs a service-account credential.`);
+      if (typeof data.spreadsheetId !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(data.spreadsheetId)) errors.push(`Google Sheets node ${node.id} needs a valid spreadsheet ID.`);
+      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9]?[0-9]*(?::[A-Z]{1,3}[1-9]?[0-9]*)?)?$/.test(data.range)) errors.push(`Google Sheets node ${node.id} needs a valid range.`);
+      if (typeof data.values !== 'string' || !data.values.trim() || data.values.length > 20000) errors.push(`Google Sheets node ${node.id} needs a JSON values array under 20,000 characters.`);
+      else {
+        try {
+          const rows = JSON.parse(data.values);
+          if (!Array.isArray(rows) || rows.length < 1 || rows.length > 500 || rows.some((row: unknown) => !Array.isArray(row) || row.length > 100 || row.some((cell: unknown) => cell !== null && !['string', 'number', 'boolean'].includes(typeof cell)))) errors.push(`Google Sheets node ${node.id} needs a 2D array with up to 500 rows and 100 scalar cells per row.`);
+        } catch { errors.push(`Google Sheets node ${node.id} values must be valid JSON.`); }
+      }
+      if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) errors.push(`Google Sheets node ${node.id} has an invalid output key.`);
+    }
     if (type === 'github.repository.dispatch') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`GitHub dispatch node ${node.id} needs a GitHub credential.`);
       if (typeof data.owner !== 'string' || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(data.owner)) errors.push(`GitHub dispatch node ${node.id} needs a valid owner.`);
       if (typeof data.repository !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(data.repository)) errors.push(`GitHub dispatch node ${node.id} needs a valid repository name.`);
-      if (typeof data.eventType !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(data.eventType)) errors.push(`GitHub dispatch node ${node.id} needs a valid event type.`);
+      if (typeof data.eventType !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(data.eventType)) errors.push(`GitHub dispatch node ${node.id} needs a valid event type.`);
       if (data.payload !== undefined && (typeof data.payload !== 'string' || data.payload.length > 20000)) errors.push(`GitHub dispatch node ${node.id} payload must be JSON text under 20,000 characters.`);
       if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) errors.push(`GitHub dispatch node ${node.id} has an invalid output key.`);
     }
