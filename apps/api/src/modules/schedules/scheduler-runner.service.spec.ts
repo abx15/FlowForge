@@ -19,6 +19,10 @@ function fakeExecutions() {
   };
 }
 
+function fakeWebhooks() {
+  return { dispatchPendingDeliveries: async () => ({ scanned: 0, dispatched: 0, deferred: 0, recovered: 0 }) };
+}
+
 function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
   const saved = Object.keys(vars).map((key) => [key, process.env[key]] as const);
   for (const [key, value] of Object.entries(vars)) {
@@ -37,7 +41,7 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
 
 test('does not start a timer when SCHEDULER_DISABLED=true', () => {
   withEnv({ SCHEDULER_DISABLED: 'true', SCHEDULER_INTERVAL_MS: undefined }, () => {
-    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never, fakeExecutions() as never);
+    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never, fakeExecutions() as never, fakeWebhooks() as never);
     service.onModuleInit();
     assert.equal((service as unknown as { timer?: unknown }).timer, undefined);
     service.onModuleDestroy();
@@ -60,6 +64,7 @@ test('tick dispatches due schedules and runs maintenance', async () => {
       fakePrisma() as never,
       { dispatchDue: async () => { dispatches += 1; return { examined: 0, dispatched: 0, failed: 0, skipped: 0 }; } } as never,
       fakeExecutions() as never,
+      fakeWebhooks() as never,
     );
     // Call tick directly: onModuleInit also triggers an immediate async tick.
     await (service as unknown as { tick(): Promise<void> }).tick();
