@@ -588,7 +588,7 @@ export default function WorkflowEditorPage() {
             </label>
             <label>Channel<input value={newSlackChannel} onChange={(e) => setNewSlackChannel(e.target.value)} maxLength={200} placeholder="#general or channel ID" /></label>
             <label>Message<textarea value={newSlackText} onChange={(e) => setNewSlackText(e.target.value)} maxLength={40000} rows={5} /></label>
-            <p className="library-note">Use {{'{{stateKey}}'}} placeholders to include workflow state. Create a Slack credential in the Credential Vault first.</p>
+            <p className="library-note">Use <code>{'{{stateKey}}'}</code> placeholders to include workflow state. Create a Slack credential in the Credential Vault first.</p>
           </>}
           {newNodeType === 'ai.generate' && <>
             <label>OpenAI credential
