@@ -57,3 +57,11 @@ FlowForge runs published workflow versions asynchronously via a BullMQ worker pr
 - Replay is transactional: it claims only a `DEAD` event whose execution failed specifically from outbox dispatch exhaustion, resets its retry metadata, restores the execution to `QUEUED`, and writes an `EXECUTION_OUTBOX_REPLAYED` audit record.
 - Queue publication happens after the database transaction. If Redis is unavailable, the durable `PENDING` event remains eligible for scheduler retry; deterministic execution job IDs make repeated publication safe.
 - The audit enum addition is included as a Prisma migration and must be deployed through the normal migration pipeline before the new endpoint is used.
+
+
+## Execution trace inspection
+
+- SUPERADMIN, PLATFORM_ADMIN, and ANALYST can read a workflow execution trace through `GET /api/v1/platform/admin/executions/:id/trace`.
+- The response includes workflow/workspace context and ordered step records across attempts, including step status, timestamps, output, and error details.
+- Credential-like fields (passwords, secrets, tokens, authorization headers, API keys, credentials, cookies, and private keys) are redacted recursively before returning JSON payloads. String, array, object-key, and nesting limits bound response size.
+- The Superadmin execution monitor exposes a trace inspector that refreshes while open. This is polling, not a WebSocket stream; the worker does not send sensitive payloads to the browser directly.
