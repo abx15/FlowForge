@@ -54,12 +54,13 @@ export class SchedulerRunnerService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     const now = new Date();
     try {
+      const reconciliation = await this.executions.reconcileMissingQueueJobs(25);
       const outbox = await this.executions.dispatchPendingOutbox(25);
       const schedules = await this.schedules.dispatchDue();
       const maintenance = await runBoundedMaintenance(this.prisma, now);
-      if (outbox.published > 0 || schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
+      if (reconciliation.recovered > 0 || outbox.published > 0 || schedules.dispatched > 0 || schedules.failed > 0 || this.hasMaintenanceWork(maintenance)) {
         this.logger.log(
-          JSON.stringify({ service: 'scheduler', ranAt: now.toISOString(), outbox, schedules, maintenance }),
+          JSON.stringify({ service: 'scheduler', ranAt: now.toISOString(), reconciliation, outbox, schedules, maintenance }),
         );
       }
     } catch (error) {
