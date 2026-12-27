@@ -41,7 +41,7 @@ export function validateEditorGraph(nodes: EditorNode[], edges: EditorEdge[]): s
     if (type === 'google.sheets.append') {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) errors.push(`Google Sheets node ${node.id} needs a service-account credential.`);
       if (typeof data.spreadsheetId !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(data.spreadsheetId)) errors.push(`Google Sheets node ${node.id} needs a valid spreadsheet ID.`);
-      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9][0-9]*(?::[A-Z]{1,3}[1-9][0-9]*)?)?$/.test(data.range)) errors.push(`Google Sheets node ${node.id} needs a valid range.`);
+      if (typeof data.range !== 'string' || !/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9]?[0-9]*(?::[A-Z]{1,3}[1-9]?[0-9]*)?)?$/.test(data.range)) errors.push(`Google Sheets node ${node.id} needs a valid range.`);
       if (typeof data.values !== 'string' || !data.values.trim() || data.values.length > 20000) errors.push(`Google Sheets node ${node.id} needs a JSON values array under 20,000 characters.`);
       else {
         try {
