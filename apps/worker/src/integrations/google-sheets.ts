@@ -21,7 +21,7 @@ export async function appendGoogleSheetRows(
   catch { throw new Error('Google service account credential must be valid JSON.'); }
   if (!account.client_email || !account.private_key) throw new Error('Google service account credential is missing client_email or private_key.');
   if (!input.spreadsheetId.trim() || input.spreadsheetId.length > 200) throw new Error('Google Sheets spreadsheet ID is invalid.');
-  if (!/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9][0-9]*(?::[A-Z]{1,3}[1-9][0-9]*)?)?$/.test(input.range)) {
+  if (!/^[A-Za-z0-9_ ]{1,100}(?:![A-Z]{1,3}[1-9]?[0-9]*(?::[A-Z]{1,3}[1-9]?[0-9]*)?)?$/.test(input.range)) {
     throw new Error('Google Sheets range must be a valid sheet name or A1 range.');
   }
   if (!Array.isArray(input.values) || input.values.length < 1 || input.values.length > 500 ||
