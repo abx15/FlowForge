@@ -36,6 +36,10 @@ function setup(execution: any, canEdit = true, queueFails = false) {
   const service: any = new WorkflowExecutionService(prisma, workspaces);
   service.connection.disconnect(); // no real Redis in unit tests
   const queue: any = {
+    getWaitingCount: async () => 4,
+    getActiveCount: async () => 2,
+    getFailedCount: async () => 1,
+    getDelayedCount: async () => 3,
     getJob: async () => null,
     add: async (...args: any[]) => {
       if (queueFails) throw new Error('Redis unavailable');
@@ -141,4 +145,28 @@ test('published webhook execution and outbox are linked to the delivery in the s
     data: { executionId: 'exec-new' },
   });
   assert.equal(queued[0][2].jobId, 'exec-new');
+});
+
+
+test('queue health reports Redis, worker heartbeat, and BullMQ queue counts', async () => {
+  const { service } = setup(failed());
+  (service as any).connection = {
+    ping: async () => 'PONG',
+    get: async () => String(Date.now()),
+  };
+  const health = await service.getQueueHealth();
+  assert.equal(health.redis, 'ok');
+  assert.equal(health.worker, 'ok');
+  assert.deepEqual(health.counts, { waiting: 4, active: 2, failed: 1, delayed: 3 });
+});
+
+test('queue health marks an expired worker heartbeat as stale', async () => {
+  const { service } = setup(failed());
+  (service as any).connection = {
+    ping: async () => 'PONG',
+    get: async () => String(Date.now() - 120_000),
+  };
+  const health = await service.getQueueHealth();
+  assert.equal(health.redis, 'ok');
+  assert.equal(health.worker, 'stale');
 });

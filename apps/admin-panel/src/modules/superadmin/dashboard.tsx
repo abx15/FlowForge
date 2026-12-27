@@ -30,7 +30,7 @@ type Workspace = { id: string; name: string; slug: string; createdAt: string; ow
 type Workflow = { id: string; name: string; status: string; updatedAt: string; workspace: { name: string }; _count: { versions: number; executions: number } };
 type Execution = { id: string; status: string; createdAt: string; startedAt?: string | null; finishedAt?: string | null; workflowVersion: { version: number; workflow: { name: string; workspace: { name: string } } }; _count?: { steps: number } };
 type Audit = { id: string; action: string; entityType: string; entityId: string; createdAt: string; actor: { email: string; name?: string | null } | null };
-type Health = { status: string; uptimeSeconds: number; checks: { api: string; database: { status: string; latencyMs: number }; queue: { queued: number; running: number; failed: number }; schedules: { failedLast24h: number } }; timestamp: string };
+type Health = { status: string; uptimeSeconds: number; checks: { api: string; database: { status: string; latencyMs: number }; queue: { queued: number; running: number; failed: number; redis?: string; worker?: string; counts?: { waiting: number; active: number; failed: number; delayed: number } | null; workerHeartbeatAt?: string | null }; schedules: { failedLast24h: number } }; timestamp: string };
 
 const TABS = ['overview', 'users', 'roles', 'organizations', 'workflows', 'executions', 'dead-letters', 'analytics', 'system', 'tickets', 'audit', 'settings'] as const;
 
@@ -392,6 +392,9 @@ function SystemTab() {
           <div className="ff-activity"><Badge tone="blue">{data.checks.queue.queued} QUEUED</Badge><span>Execution queue</span></div>
           <div className="ff-activity"><Badge tone="amber">{data.checks.queue.running} RUNNING</Badge><span>Active executions</span></div>
           <div className="ff-activity"><Badge tone={data.checks.queue.failed ? 'red' : 'green'}>{data.checks.queue.failed} FAILED</Badge><span>Failed executions</span></div>
+          <div className="ff-activity"><Badge tone={data.checks.queue.redis === 'ok' ? 'green' : 'red'}>{(data.checks.queue.redis ?? 'unknown').toUpperCase()}</Badge><span>Redis connection</span></div>
+          <div className="ff-activity"><Badge tone={data.checks.queue.worker === 'ok' ? 'green' : 'amber'}>{(data.checks.queue.worker ?? 'unknown').toUpperCase()}</Badge><span>Worker heartbeat · {fmtDate(data.checks.queue.workerHeartbeatAt)}</span></div>
+          {data.checks.queue.counts && <div className="ff-activity"><span>Queue counts</span><span>{data.checks.queue.counts.waiting} waiting · {data.checks.queue.counts.active} active · {data.checks.queue.counts.delayed} delayed · {data.checks.queue.counts.failed} failed</span></div>}
           <div className="ff-activity"><Badge tone={data.checks.schedules.failedLast24h ? 'amber' : 'green'}>{data.checks.schedules.failedLast24h} FAILED</Badge><span>Schedule runs (24h)</span></div>
         </div>
         <p className="ff-hint">Uptime: {Math.floor(data.uptimeSeconds / 3600)}h {Math.floor((data.uptimeSeconds % 3600) / 60)}m · Checked {fmtDate(data.timestamp)}</p>

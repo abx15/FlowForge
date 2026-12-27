@@ -196,6 +196,34 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     return { scanned: events.length, recovered };
   }
 
+  async getQueueHealth() {
+    try {
+      const [redis, waiting, active, failed, delayed, heartbeat] = await Promise.all([
+        this.connection.ping(),
+        this.queue.getWaitingCount(),
+        this.queue.getActiveCount(),
+        this.queue.getFailedCount(),
+        this.queue.getDelayedCount(),
+        this.connection.get('flowforge:worker:heartbeat'),
+      ]);
+      const heartbeatAt = heartbeat ? Number(heartbeat) : 0;
+      const worker = heartbeatAt > 0 && Date.now() - heartbeatAt < 60_000 ? 'ok' : 'stale';
+      return {
+        redis: redis === 'PONG' ? 'ok' : 'degraded',
+        worker,
+        workerHeartbeatAt: heartbeatAt ? new Date(heartbeatAt).toISOString() : null,
+        counts: { waiting, active, failed, delayed },
+      };
+    } catch {
+      return {
+        redis: 'unavailable',
+        worker: 'unknown',
+        workerHeartbeatAt: null,
+        counts: null,
+      };
+    }
+  }
+
   /** Re-attempts the durable outbox event for a webhook delivery already linked to an execution. */
   async dispatchExistingExecution(executionId: string) {
     await this.dispatch(executionId);

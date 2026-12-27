@@ -336,6 +336,18 @@ async function execute(job: Job<ExecutionJob>) {
   }
 }
 
+const WORKER_HEARTBEAT_KEY = 'flowforge:worker:heartbeat';
+async function publishWorkerHeartbeat() {
+  try {
+    await connection.set(WORKER_HEARTBEAT_KEY, String(Date.now()), 'EX', 60);
+  } catch (error) {
+    console.error('Unable to publish worker heartbeat', error);
+  }
+}
+void publishWorkerHeartbeat();
+const heartbeatTimer = setInterval(() => void publishWorkerHeartbeat(), 15_000);
+heartbeatTimer.unref?.();
+
 const worker = new Worker('workflow-executions', execute, {
   connection,
   concurrency,
@@ -368,6 +380,7 @@ worker.on('stalled', (jobId) => console.warn('Execution job stalled; BullMQ will
 worker.on('error', (error) => console.error('FlowForge worker runtime error', error));
 
 async function shutdown() {
+  clearInterval(heartbeatTimer);
   healthServer.close();
   await worker.close();
   await connection.quit();

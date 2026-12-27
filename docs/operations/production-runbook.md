@@ -72,3 +72,12 @@ Do not perform this cutover until queue-drain status and replacement capacity ar
 ## Free-tier expectations
 
 Render Free web services can sleep when idle and cold-start on the next request. The scheduled GitHub Actions pings are best-effort availability workarounds, not an uptime guarantee. Do not interpret a successful health ping as proof that a workflow completed; verify the execution record and worker logs.
+
+
+## Queue and worker liveness telemetry
+
+- The worker publishes `flowforge:worker:heartbeat` to Redis every 15 seconds with a 60-second TTL.
+- The API system-health endpoint checks Redis connectivity, reads the heartbeat age, and reports BullMQ waiting, active, failed, and delayed counts.
+- The Superadmin System Health panel displays Redis status and worker heartbeat status alongside PostgreSQL and API status.
+- A stale worker heartbeat means no worker heartbeat has been observed in the last 60 seconds; it is a liveness signal, not proof of a failed job. Inspect worker logs and execution records before taking recovery action.
+- If Redis is unavailable, queue counts are reported as unavailable and overall system health becomes degraded.
