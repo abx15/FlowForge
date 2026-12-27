@@ -36,6 +36,7 @@ function setup(options: { executionId?: string | null; dispatchFails?: boolean }
 test('claims a received delivery and atomically links it to one workflow execution', async () => {
   const { service, linkedExecutions, updates } = setup();
   const result = await service.dispatchDelivery('delivery-1');
+  assert.ok(result);
   assert.equal(result.status, 'DISPATCHED');
   assert.equal(result.executionId, 'execution-1');
   assert.equal(linkedExecutions.length, 1);
