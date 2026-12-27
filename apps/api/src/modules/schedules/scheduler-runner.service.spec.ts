@@ -60,15 +60,17 @@ test('does not start a timer when SCHEDULER_INTERVAL_MS is 0', () => {
 test('tick dispatches due schedules and runs maintenance', async () => {
   await withEnvAsync({ SCHEDULER_DISABLED: undefined, SCHEDULER_INTERVAL_MS: '60000' }, async () => {
     let dispatches = 0;
+    let webhookDispatches = 0;
     const service = new SchedulerRunnerService(
       fakePrisma() as never,
       { dispatchDue: async () => { dispatches += 1; return { examined: 0, dispatched: 0, failed: 0, skipped: 0 }; } } as never,
       fakeExecutions() as never,
-      fakeWebhooks() as never,
+      { dispatchPendingDeliveries: async () => { webhookDispatches += 1; return { scanned: 1, dispatched: 1, deferred: 0, recovered: 0 }; } } as never,
     );
     // Call tick directly: onModuleInit also triggers an immediate async tick.
     await (service as unknown as { tick(): Promise<void> }).tick();
     assert.equal(dispatches, 1);
+    assert.equal(webhookDispatches, 1);
   });
 });
 
