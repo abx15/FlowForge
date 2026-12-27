@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { waitForApiReady } from '../../../../lib/upstream';
+import { waitForApiReady } from '../../../lib/upstream';
 
 export const maxDuration = 50;
 
