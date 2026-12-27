@@ -9,6 +9,12 @@ import { PlatformPermissions } from '../auth/platform-permissions.decorator';
 import { PlatformAdminService, type Actor } from './platform-admin.service';
 import { WorkflowExecutionService } from '../workflows/execution.service';
 
+class CreatePlanGrantDto {
+  @IsIn(['FREE', 'PRO', 'PREMIUM']) tier!: 'FREE' | 'PRO' | 'PREMIUM';
+  @IsString() @MinLength(3) @MaxLength(500) reason!: string;
+  @IsOptional() @IsString() @MaxLength(40) expiresAt?: string;
+}
+
 class UpdatePlatformRoleDto {
   @IsString() @IsIn(['USER', 'SUPERADMIN', 'PLATFORM_ADMIN', 'ANALYST', 'SUPPORT_AGENT'])
   role!: string;
@@ -133,6 +139,25 @@ export class PlatformAdminController {
   @PlatformRoles('SUPERADMIN')
   updateRole(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: UpdatePlatformRoleDto) {
     return this.admin.updateUserRole(actorOf(req), id, body.role);
+  }
+
+  @Get('users/:id/plan-grants')
+  @PlatformPermissions('plans:manage')
+  @PlatformRoles('SUPERADMIN')
+  userPlanGrants(@Param('id') id: string) { return this.admin.listUserPlanGrants(id); }
+
+  @Post('users/:id/plan-grants')
+  @PlatformPermissions('plans:manage')
+  @PlatformRoles('SUPERADMIN')
+  createUserPlanGrant(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: CreatePlanGrantDto) {
+    return this.admin.createUserPlanGrant(actorOf(req), id, body);
+  }
+
+  @Post('users/:id/plan-grants/:grantId/revoke')
+  @PlatformPermissions('plans:manage')
+  @PlatformRoles('SUPERADMIN')
+  revokeUserPlanGrant(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Param('grantId') grantId: string) {
+    return this.admin.revokeUserPlanGrant(actorOf(req), id, grantId);
   }
 
   @Patch('users/:id/suspension')
