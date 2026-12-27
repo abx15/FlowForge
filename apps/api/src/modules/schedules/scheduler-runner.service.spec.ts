@@ -50,7 +50,7 @@ test('does not start a timer when SCHEDULER_DISABLED=true', () => {
 
 test('does not start a timer when SCHEDULER_INTERVAL_MS is 0', () => {
   withEnv({ SCHEDULER_DISABLED: undefined, SCHEDULER_INTERVAL_MS: '0' }, () => {
-    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never, fakeExecutions() as never);
+    const service = new SchedulerRunnerService(fakePrisma() as never, { dispatchDue: async () => ({}) } as never, fakeExecutions() as never, fakeWebhooks() as never);
     service.onModuleInit();
     assert.equal((service as unknown as { timer?: unknown }).timer, undefined);
     service.onModuleDestroy();
@@ -79,6 +79,7 @@ test('tick skips overlapping runs', async () => {
       fakePrisma() as never,
       { dispatchDue: async () => { dispatches += 1; return { examined: 0, dispatched: 0, failed: 0, skipped: 0 }; } } as never,
       fakeExecutions() as never,
+      fakeWebhooks() as never,
     ) as unknown as { running: boolean; tick(): Promise<void> };
     service.running = true;
     await service.tick();
