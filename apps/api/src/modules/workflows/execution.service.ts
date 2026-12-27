@@ -21,10 +21,17 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     this.queue = new Queue('workflow-executions', { connection: this.connection });
   }
 
-  private async createExecution(data: { workflowVersionId: string; input: Prisma.InputJsonValue }) {
+  private async createExecution(data: { workflowVersionId: string; input: Prisma.InputJsonValue }, webhookDeliveryId?: string) {
     return this.prisma.$transaction(async (tx) => {
       const execution = await tx.execution.create({ data });
       await tx.executionOutbox.create({ data: { executionId: execution.id } });
+      if (webhookDeliveryId) {
+        const linked = await tx.webhookDelivery.updateMany({
+          where: { id: webhookDeliveryId, executionId: null, status: 'PROCESSING' },
+          data: { executionId: execution.id },
+        });
+        if (linked.count !== 1) throw new BadRequestException('Webhook delivery is no longer available for dispatch.');
+      }
       return execution;
     });
   }
@@ -68,7 +75,7 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     return { executionId: execution.id, status: 'QUEUED', retryOf: original.id };
   }
 
-  async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>) {
+  async enqueuePublishedWorkflow(workflowId: string, input: Record<string, unknown>, webhookDeliveryId?: string) {
     const workflow = await this.prisma.workflow.findFirst({
       where: { id: workflowId, status: 'ACTIVE' },
       select: { id: true },
@@ -83,7 +90,7 @@ export class WorkflowExecutionService implements OnModuleDestroy {
     const execution = await this.createExecution({
       workflowVersionId: version.id,
       input: input as Prisma.InputJsonValue,
-    });
+    }, webhookDeliveryId);
     await this.dispatch(execution.id);
     return { executionId: execution.id, workflowVersionId: version.id, version: version.version };
   }
@@ -187,6 +194,11 @@ export class WorkflowExecutionService implements OnModuleDestroy {
       recovered += result.count;
     }
     return { scanned: events.length, recovered };
+  }
+
+  /** Re-attempts the durable outbox event for a webhook delivery already linked to an execution. */
+  async dispatchExistingExecution(executionId: string) {
+    await this.dispatch(executionId);
   }
 
   /** Called by the API scheduler; safe to run on multiple API replicas. */

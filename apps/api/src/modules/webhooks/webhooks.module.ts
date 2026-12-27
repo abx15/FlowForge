@@ -9,5 +9,6 @@ import { WebhooksService } from './webhooks.service';
   imports: [AuthModule, WorkspacesModule, WorkflowsModule],
   controllers: [WorkflowWebhooksController, WebhookIngressController],
   providers: [WebhooksService],
+  exports: [WebhooksService],
 })
 export class WebhooksModule {}
