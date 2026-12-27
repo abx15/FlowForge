@@ -68,7 +68,7 @@ export function validateWorkflowGraph(value: unknown) {
       if (typeof data.credentialId !== 'string' || !data.credentialId.trim()) throw new BadRequestException(`GitHub dispatch node ${node.id} requires a GitHub credential.`);
       if (typeof data.owner !== 'string' || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(data.owner)) throw new BadRequestException(`GitHub dispatch node ${node.id} has an invalid owner.`);
       if (typeof data.repository !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(data.repository)) throw new BadRequestException(`GitHub dispatch node ${node.id} has an invalid repository name.`);
-      if (typeof data.eventType !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(data.eventType)) throw new BadRequestException(`GitHub dispatch node ${node.id} has an invalid event type.`);
+      if (typeof data.eventType !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(data.eventType)) throw new BadRequestException(`GitHub dispatch node ${node.id} has an invalid event type.`);
       if (data.payload !== undefined && (typeof data.payload !== 'string' || data.payload.length > 20000)) throw new BadRequestException(`GitHub dispatch node ${node.id} payload must be JSON text under 20,000 characters.`);
       if (data.outputKey !== undefined && (typeof data.outputKey !== 'string' || !data.outputKey.trim() || data.outputKey.length > 80)) throw new BadRequestException(`GitHub dispatch node ${node.id} has an invalid output key.`);
     }
