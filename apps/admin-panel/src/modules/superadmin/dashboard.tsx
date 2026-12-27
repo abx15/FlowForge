@@ -293,8 +293,10 @@ function WorkflowsTab() {
 function ExecutionsTab() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [traceId, setTraceId] = useState('');
   const path = `platform/admin/executions${qs({ status, pageSize: 15 })}`;
   const { data, loading, error, reload } = usePaged<Execution>(path, [status]);
+  if (traceId) return <ExecutionTracePanel executionId={traceId} onClose={() => setTraceId('')} />;
   return (
     <Card title="Execution monitoring" action={<Pager data={data} onPage={(p) => { setPage(p); void reload(p); }} />}>
       <Toolbar>
@@ -304,7 +306,7 @@ function ExecutionsTab() {
         </Select>
       </Toolbar>
       {loading ? <Skeleton rows={8} /> : error ? <ErrorState message={error} onRetry={() => reload()} /> : (
-        <DataTable head={['Workflow', 'Workspace', 'Status', 'Duration', 'Steps', 'Created']} empty={!data?.items.length}>
+        <DataTable head={['Workflow', 'Workspace', 'Status', 'Duration', 'Steps', 'Created', 'Trace']} empty={!data?.items.length}>
           {data?.items.map((e) => (
             <tr key={e.id}>
               <td><b>{e.workflowVersion.workflow.name}</b><small>v{e.workflowVersion.version}</small></td>
@@ -313,11 +315,55 @@ function ExecutionsTab() {
               <td>{fmtMs(e.startedAt && e.finishedAt ? new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime() : null)}</td>
               <td>{e._count?.steps ?? '—'}</td>
               <td>{fmtDate(e.createdAt)}</td>
+              <td><button className="ff-link" onClick={() => setTraceId(e.id)}>View trace</button></td>
             </tr>
           ))}
         </DataTable>
       )}
     </Card>
+  );
+}
+
+type ExecutionTrace = {
+  id: string; status: string; createdAt: string; startedAt?: string | null; finishedAt?: string | null;
+  error?: unknown;
+  workflowVersion: { version: number; workflow: { name: string; workspace: { name: string } } };
+  steps: { id: string; nodeId: string; nodeType: string; stepOrder: number; attempt: number; status: string; startedAt?: string | null; finishedAt?: string | null; input?: unknown; output?: unknown; error?: unknown }[];
+};
+
+function traceValue(value: unknown) {
+  if (value == null) return '—';
+  try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+}
+
+function ExecutionTracePanel({ executionId, onClose }: { executionId: string; onClose: () => void }) {
+  const { data, loading, error, reload } = useResource<ExecutionTrace>(`platform/admin/executions/${executionId}/trace`, 5000);
+  if (loading && !data) return <Card title="Execution trace"><Skeleton rows={8} /><button className="ff-link" onClick={onClose}>Back to executions</button></Card>;
+  if (error && !data) return <Card title="Execution trace"><ErrorState message={error} onRetry={reload} /><button className="ff-link" onClick={onClose}>Back to executions</button></Card>;
+  if (!data) return null;
+  return (
+    <>
+      <Card title="Execution trace" action={<button className="ff-link" onClick={onClose}>← Back to executions</button>}>
+        <div className="ff-activity">
+          <b>{data.workflowVersion.workflow.name} · v{data.workflowVersion.version}</b>
+          <span>{data.workflowVersion.workflow.workspace.name}</span>
+          <Badge tone={statusTone(data.status)}>{data.status}</Badge>
+          <span>{data.steps.length} step records</span>
+        </div>
+        <p className="ff-hint">Trace refreshes every 5 seconds while open. Credential-like fields are redacted by the API before data is returned.</p>
+        {data.error != null && <pre className="ff-trace-json">{traceValue(data.error)}</pre>}
+      </Card>
+      <div className="ff-trace-list">
+        {data.steps.map((step) => (
+          <Card key={step.id} title={`#${step.stepOrder + 1} · ${step.nodeType}`} action={<Badge tone={statusTone(step.status)}>{step.status}</Badge>}>
+            <div className="ff-activity"><span>Node: {step.nodeId}</span><span>Attempt: {step.attempt}</span><span>Started: {fmtDate(step.startedAt)}</span><span>Duration: {fmtMs(step.startedAt && step.finishedAt ? new Date(step.finishedAt).getTime() - new Date(step.startedAt).getTime() : null)}</span></div>
+            {step.error != null && <><b>Error</b><pre className="ff-trace-json">{traceValue(step.error)}</pre></>}
+            {step.output != null && <><b>Output</b><pre className="ff-trace-json">{traceValue(step.output)}</pre></>}
+          </Card>
+        ))}
+        {!data.steps.length && <EmptyState title="No step records yet" hint="Step details will appear as the worker processes the execution." />}
+      </div>
+    </>
   );
 }
 
