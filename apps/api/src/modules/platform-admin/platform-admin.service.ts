@@ -23,7 +23,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export class PlatformAdminService {
   constructor(private readonly prisma: PrismaService, private readonly executions: WorkflowExecutionService) {}
 
-  private audit(actorId: string | undefined, action: 'PLAN_GRANT_CREATED' | 'PLAN_GRANT_REVOKED' | 'USER_ROLE_CHANGED' | 'USER_SUSPENDED' | 'USER_REINSTATED' | 'TICKET_CREATED' | 'TICKET_UPDATED' | 'TICKET_MESSAGE_ADDED' | 'ANNOUNCEMENT_CREATED' | 'ANNOUNCEMENT_UPDATED' | 'ANNOUNCEMENT_DELETED', entityType: string, entityId: string, metadata?: Record<string, unknown>) {
+  private audit(actorId: string | undefined, action: 'CONTACT_INQUIRY_UPDATED' | 'PLAN_GRANT_CREATED' | 'PLAN_GRANT_REVOKED' | 'USER_ROLE_CHANGED' | 'USER_SUSPENDED' | 'USER_REINSTATED' | 'TICKET_CREATED' | 'TICKET_UPDATED' | 'TICKET_MESSAGE_ADDED' | 'ANNOUNCEMENT_CREATED' | 'ANNOUNCEMENT_UPDATED' | 'ANNOUNCEMENT_DELETED', entityType: string, entityId: string, metadata?: Record<string, unknown>) {
     return this.prisma.auditLog.create({ data: { actorId, action, entityType, entityId, metadata: metadata as Prisma.InputJsonValue | undefined } }).catch(() => undefined);
   }
 
