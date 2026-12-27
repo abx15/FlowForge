@@ -6,6 +6,10 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { WorkflowExecutionService } from '../workflows/execution.service';
 import { decryptWebhookSecret, encryptWebhookSecret, hashWebhookToken, verifyWebhookSignature } from './webhook-crypto';
 
+const DELIVERY_MAX_ATTEMPTS = 10;
+const DELIVERY_BATCH_SIZE = 25;
+const DELIVERY_PROCESSING_LEASE_MS = 2 * 60_000;
+
 @Injectable()
 export class WebhooksService {
   constructor(
@@ -82,6 +86,107 @@ export class WebhooksService {
     });
   }
 
+  /**
+   * Claims a RECEIVED delivery and links its execution in the same PostgreSQL
+   * transaction that creates the execution outbox event. A stale PROCESSING
+   * row can therefore be resumed without creating a duplicate workflow run.
+   */
+  async dispatchDelivery(deliveryId: string) {
+    const claimed = await this.prisma.webhookDelivery.updateMany({
+      where: { id: deliveryId, status: 'RECEIVED' },
+      data: {
+        status: 'PROCESSING',
+        processingAt: new Date(),
+        attempts: { increment: 1 },
+        lastError: null,
+      },
+    });
+    if (claimed.count !== 1) {
+      return this.prisma.webhookDelivery.findUnique({
+        where: { id: deliveryId },
+        select: { id: true, status: true, executionId: true, receivedAt: true },
+      });
+    }
+
+    const delivery = await this.prisma.webhookDelivery.findUnique({
+      where: { id: deliveryId },
+      select: {
+        id: true, status: true, executionId: true, attempts: true, payload: true,
+        endpoint: { select: { workflowId: true } },
+      },
+    });
+    if (!delivery || delivery.status !== 'PROCESSING') {
+      throw new NotFoundException('Webhook delivery could not be claimed.');
+    }
+
+    try {
+      let executionId = delivery.executionId;
+      if (executionId) {
+        await this.executions.dispatchExistingExecution(executionId);
+      } else {
+        const queued = await this.executions.enqueuePublishedWorkflow(
+          delivery.endpoint.workflowId,
+          {
+            trigger: { type: 'webhook', endpointId: delivery.id, deliveryId: delivery.id },
+            payload: delivery.payload as Record<string, unknown>,
+          },
+          delivery.id,
+        );
+        executionId = queued.executionId;
+      }
+      return this.prisma.webhookDelivery.update({
+        where: { id: delivery.id },
+        data: { status: 'DISPATCHED', executionId, processingAt: null, lastError: null, error: Prisma.DbNull },
+        select: { id: true, status: true, executionId: true, receivedAt: true },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Webhook dispatch failed.';
+      const terminal = delivery.attempts >= DELIVERY_MAX_ATTEMPTS;
+      await this.prisma.webhookDelivery.updateMany({
+        where: { id: delivery.id, status: 'PROCESSING' },
+        data: {
+          status: terminal ? 'FAILED' : 'RECEIVED',
+          processingAt: null,
+          lastError: message.slice(0, 1_000),
+          error: { message: message.slice(0, 1_000), attempts: delivery.attempts },
+        },
+      });
+      throw error;
+    }
+  }
+
+  /** Scheduler recovery for accepted webhook deliveries interrupted by an API crash. */
+  async dispatchPendingDeliveries(limit = DELIVERY_BATCH_SIZE) {
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - DELIVERY_PROCESSING_LEASE_MS);
+    const recovered = await this.prisma.webhookDelivery.updateMany({
+      where: { status: 'PROCESSING', processingAt: { lt: staleBefore } },
+      data: {
+        status: 'RECEIVED',
+        processingAt: null,
+        lastError: 'Recovered stale PROCESSING delivery for retry.',
+      },
+    });
+    const deliveries = await this.prisma.webhookDelivery.findMany({
+      where: { status: 'RECEIVED' },
+      orderBy: { receivedAt: 'asc' },
+      take: Math.min(Math.max(Math.floor(limit || DELIVERY_BATCH_SIZE), 1), 100),
+      select: { id: true },
+    });
+    let dispatched = 0;
+    let deferred = 0;
+    for (const delivery of deliveries) {
+      try {
+        const result = await this.dispatchDelivery(delivery.id);
+        if (result?.status === 'DISPATCHED') dispatched += 1;
+        else deferred += 1;
+      } catch {
+        deferred += 1;
+      }
+    }
+    return { scanned: deliveries.length, dispatched, deferred, recovered: recovered.count };
+  }
+
   async ingest(token: string, timestamp: string, signature: string, idempotencyKey: string, rawBody: Buffer) {
     if (!token || token.length < 32) throw new NotFoundException('Webhook endpoint not found.');
     if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 200 || /\s/.test(idempotencyKey)) {
@@ -119,7 +224,16 @@ export class WebhooksService {
           where: { endpointId_idempotencyKey: { endpointId: endpoint.id, idempotencyKey } },
           select: { id: true, status: true, executionId: true, receivedAt: true },
         });
-        return { duplicate: true, delivery: existing };
+        if (existing?.status === 'RECEIVED') {
+          await this.dispatchDelivery(existing.id).catch(() => undefined);
+        }
+        const current = existing
+          ? await this.prisma.webhookDelivery.findUnique({
+              where: { id: existing.id },
+              select: { id: true, status: true, executionId: true, receivedAt: true },
+            })
+          : null;
+        return { duplicate: true, delivery: current };
       }
       throw error;
     }
@@ -128,24 +242,7 @@ export class WebhooksService {
       where: { id: endpoint.id },
       data: { lastReceivedAt: new Date() },
     });
-    try {
-      const queued = await this.executions.enqueuePublishedWorkflow(endpoint.workflowId, {
-        trigger: { type: 'webhook', endpointId: endpoint.id, deliveryId: delivery.id },
-        payload,
-      });
-      const updated = await this.prisma.webhookDelivery.update({
-        where: { id: delivery.id },
-        data: { status: 'DISPATCHED', executionId: queued.executionId },
-        select: { id: true, status: true, executionId: true, receivedAt: true },
-      });
-      return { duplicate: false, delivery: updated };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Webhook dispatch failed.';
-      await this.prisma.webhookDelivery.update({
-        where: { id: delivery.id },
-        data: { status: 'FAILED', error: { message } },
-      });
-      throw error;
-    }
+    const updated = await this.dispatchDelivery(delivery.id);
+    return { duplicate: false, delivery: updated };
   }
 }
