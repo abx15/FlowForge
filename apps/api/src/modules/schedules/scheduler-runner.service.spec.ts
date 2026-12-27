@@ -61,9 +61,8 @@ test('tick dispatches due schedules and runs maintenance', async () => {
       { dispatchDue: async () => { dispatches += 1; return { examined: 0, dispatched: 0, failed: 0, skipped: 0 }; } } as never,
       fakeExecutions() as never,
     );
-    service.onModuleInit();
+    // Call tick directly: onModuleInit also triggers an immediate async tick.
     await (service as unknown as { tick(): Promise<void> }).tick();
-    service.onModuleDestroy();
     assert.equal(dispatches, 1);
   });
 });
