@@ -14,3 +14,7 @@ coverage
 .vercel
 .render
 *.tsbuildinfo
+
+# launch-video generated output
+launch-video-output/
+tools/launch-video/launch-video-output/
