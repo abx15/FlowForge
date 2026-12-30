@@ -78,7 +78,6 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       EMAIL_FROM: ${EMAIL_FROM:-FlowForge <no-reply@localhost>}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
       SCHEDULER_INTERVAL_MS: ${SCHEDULER_INTERVAL_MS:-60000}
     ports:
       - "4000:4000"
