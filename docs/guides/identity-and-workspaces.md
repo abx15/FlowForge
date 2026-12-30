@@ -25,10 +25,10 @@ The auth sessions and workspace invitations migration lives at:
 | `REQUIRE_EMAIL_VERIFICATION` | Set to `true` to require verified email before login |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | SMTP transport for transactional email (e.g. Gmail `smtp.gmail.com`/`465`/`true`) |
 | `SMTP_USER` / `SMTP_PASS` | SMTP credentials — for Gmail use a 16-character app password |
-| `RESEND_API_KEY` | Optional Resend fallback when SMTP is not configured |
+
 | `EMAIL_FROM` | Verified sender identity (e.g. `FlowForge <no-reply@your-domain.example>`) |
 
-Verification and password reset use **6-digit one-time codes** (10-minute expiry, hashed at rest, single-use) delivered by email; magic links containing the same code are also included. If email delivery is not configured, production logs a warning and never returns raw codes. Codes are exposed in API responses only when `NODE_ENV !== 'production'`. Configure SMTP before enabling `REQUIRE_EMAIL_VERIFICATION=true`.
+Verification and password reset use **6-digit one-time codes** (10-minute expiry, hashed at rest, single-use) delivered through SMTP only; magic links containing the same code are also included. Email-change confirmation also uses SMTP. If SMTP is not configured or delivery fails, the API logs an error and the email is not delivered. Codes are exposed in API responses only when `NODE_ENV !== 'production'`. Configure and test SMTP before enabling `REQUIRE_EMAIL_VERIFICATION=true`. Resend is not used or supported.
 
 ## Auth API (`/api/v1/auth`)
 
@@ -80,5 +80,5 @@ Verification and password reset use **6-digit one-time codes** (10-minute expiry
 1. Configure required API environment variables without exposing secret values.
 2. Apply additive Prisma migrations (`pnpm db:deploy`).
 3. Deploy the API after CI passes.
-4. Configure SMTP (or Resend) and verify email delivery before setting `REQUIRE_EMAIL_VERIFICATION=true`.
+4. Configure SMTP and verify email delivery before setting `REQUIRE_EMAIL_VERIFICATION=true`.
 5. Smoke-test registration, login, refresh rotation, logout/revocation, password reset, workspace invites, and role-denied requests with a non-production test account.
