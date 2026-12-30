@@ -1,0 +1,29 @@
+{
+  "name": "@flowforge/launch-video",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-powered project-to-launch-video generator (Remotion + Playwright, fully local)",
+  "bin": {
+    "launch-video": "./src/cli.ts"
+  },
+  "scripts": {
+    "lv": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/pipeline.test.ts"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "playwright-core": "1.66.1",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
