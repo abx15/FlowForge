@@ -15,6 +15,6 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "quickjs-emscripten": "0.31.0"
+    "quickjs-emscripten": "0.32.0"
   }
 }

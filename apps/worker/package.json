@@ -12,7 +12,7 @@
   "dependencies": {
     "@flowforge/database": "workspace:*",
     "@flowforge/sandbox": "workspace:*",
-    "bullmq": "^6.9.0",
+    "bullmq": "^6.9.2",
     "ioredis": "^6.2.0",
     "@flowforge/workflow-engine": "workspace:*"
   },
