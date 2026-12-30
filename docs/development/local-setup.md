@@ -87,8 +87,9 @@ Copy-Item .env.example .env
 | `SMTP_USER` / `SMTP_PASS` | SMTP credentials — for Gmail use an app password |
 | `EMAIL_FROM` | Verified sender identity (e.g. `FlowForge <no-reply@your-domain.example>`) |
 
+FlowForge sends verification, password-reset, and email-change messages through SMTP only. There is no Resend fallback. Configure all SMTP variables on the API service before enabling `REQUIRE_EMAIL_VERIFICATION=true`.
 
-FlowForge sends verification, password-reset, and email-change messages through SMTP only. There is no Resend fallback. Configure all SMTP variables on the API service before enabling `REQUIRE_EMAIL_VERIFICATION=true`.\n\n## 3. Generate Prisma Client & Apply Migrations
+## 3. Generate Prisma Client & Apply Migrations
 
 ```bash
 pnpm db:generate
@@ -142,7 +143,8 @@ pnpm --filter @flowforge/admin-panel dev
 
 - **`next` / CLI not found after pulling**: Run `pnpm install` to sync workspace dependencies with `pnpm-lock.yaml`.
 - **Worker exits immediately on startup**: Verify `REDIS_URL` is set and Redis is running (`apps/worker` refuses to start without `REDIS_URL`).
-- **Prisma client errors**: Re-run `pnpm db:generate` and confirm `DATABASE_URL` (and `DIRECT_URL` if using pooled Postgres) is reachable.\n- **SMTP emails are not arriving**: Check API service logs, verify SMTP host/port/security settings, and use a provider-generated app password rather than your normal account password.
+- **Prisma client errors**: Re-run `pnpm db:generate` and confirm `DATABASE_URL` (and `DIRECT_URL` if using pooled Postgres) is reachable.
+- **SMTP emails are not arriving**: Check API service logs, verify SMTP host/port/security settings, and use a provider-generated app password rather than your normal account password.
 - **Need a platform admin locally**: Register a user normally, then promote it via SQL using the instructions in [SECURITY.md](../../SECURITY.md#initial-platform-administrator-bootstrap).
 
 ## 6. Seed Demo Data (Optional)
